@@ -1,0 +1,234 @@
+"""Render de entregables: cortes → subtítulos + logo → cortinilla → loudnorm.
+
+Todo el trabajo intermedio va a `_trabajo/render/<version>_<formato>/`; ffmpeg se
+ejecuta con `cwd` ahí y los filtros solo ven nombres relativos ASCII (copias), de
+modo que rutas de Windows con espacios, acentos o `C:` no rompen los filtergraphs.
+"""
+from __future__ import annotations
+
+import shutil
+from pathlib import Path
+
+from . import ffmpeg
+from .analisis import Palabra, cargar_analisis
+from .config import Config, Marca
+from .inventario import Camara, Clip, Inventario
+from .montaje import Montaje, VersionMontaje
+from .normalizar import fps_salida
+from .render_audio import FORMATO_AUDIO, filtro_loudnorm, medir_loudness, mezclar
+from .rutas import Pieza, ruta_escribible
+from .subtitulos import (agrupar, cargar_subtitulos, escribir_ass, escribir_srt,
+                         generar_subtitulos, ruta_subtitulos)
+
+FORMATOS = {"9x16": (1080, 1920, "vertical"), "4x5": (1080, 1350, "vertical"),
+            "16x9": (1920, 1080, "horizontal")}
+FUNDIDO = 0.015
+POSICIONES_LOGO = {
+    "arriba_derecha": ("main_w-overlay_w-{m}", "{m}"),
+    "arriba_izquierda": ("{m}", "{m}"),
+    "abajo_derecha": ("main_w-overlay_w-{m}", "main_h-overlay_h-{m}"),
+    "abajo_izquierda": ("{m}", "main_h-overlay_h-{m}"),
+}
+CODEC_VIDEO = ["-c:v", "libx264", "-crf", "18", "-preset", "medium", "-pix_fmt", "yuv420p"]
+CODEC_INTERMEDIO = ["-c:v", "libx264", "-crf", "14", "-preset", "veryfast",
+                    "-pix_fmt", "yuv420p"]
+
+
+def _formato(formato: str) -> tuple[int, int, str]:
+    if formato not in FORMATOS:
+        raise ValueError(f"Formato desconocido '{formato}'. Usa: {', '.join(FORMATOS)}.")
+    return FORMATOS[formato]
+
+
+def _orientacion_para(clip: Clip, formato: str) -> tuple[str, str]:
+    preferida = _formato(formato)[2]
+    if preferida in clip.camaras:
+        return preferida, "directo"
+    otra = "horizontal" if preferida == "vertical" else "vertical"
+    if otra in clip.camaras:
+        return otra, "recorte"
+    raise ValueError(f"El clip {clip.id} no tiene ninguna cámara utilizable.")
+
+
+def camara_para(clip: Clip, formato: str) -> tuple[Camara, str]:
+    """Cámara para el formato y modo: "directo" o "recorte" (reencuadre desde la otra)."""
+    orient, modo = _orientacion_para(clip, formato)
+    return clip.camaras[orient], modo
+
+
+def _escalar(ancho: int, alto: int, fps: int) -> str:
+    return (f"scale={ancho}:{alto}:force_original_aspect_ratio=increase,"
+            f"crop={ancho}:{alto},setsar=1,fps={fps}")
+
+
+def _tiene_audio(ruta: Path) -> bool:
+    return any(s.get("codec_type") == "audio" for s in ffmpeg.sondear(ruta)["streams"])
+
+
+def _duracion_video(ruta: Path) -> float:
+    info = ffmpeg.sondear(ruta)
+    for s in info["streams"]:
+        if s.get("codec_type") == "video" and s.get("duration"):
+            return float(s["duration"])
+    return float(info["format"]["duration"])
+
+
+def _palabras_version(pieza: Pieza, nombre: str, version: VersionMontaje) -> list[Palabra]:
+    ruta = ruta_subtitulos(pieza, nombre)
+    if not ruta.exists():
+        ruta = generar_subtitulos(pieza, nombre, version, cargar_analisis(pieza))
+    return cargar_subtitulos(ruta)
+
+
+def _plan_cortes(inv: Inventario, version: VersionMontaje, formato: str) -> list[dict]:
+    clips = {c.id: c for c in inv.clips}
+    plan = []
+    for i, corte in enumerate(version.cortes, 1):
+        clip = clips.get(corte.clip)
+        if clip is None:
+            raise ValueError(f"Corte {i}: el clip {corte.clip} no existe en el inventario.")
+        orient, modo = _orientacion_para(clip, formato)
+        norm = clip.camaras[orient].normalizado
+        if norm is None or not Path(norm).exists():
+            raise ValueError(f"El clip {clip.id} ({orient}) no está normalizado. "
+                             f"Ejecuta la normalización antes de renderizar.")
+        plan.append({"corte": corte, "fuente": Path(norm), "modo": modo,
+                     "desfase": clip.desfases.get(orient, 0.0)})
+    return plan
+
+
+def _segmentos(plan: list[dict], ancho: int, alto: int, fps: int, trabajo: Path) -> int:
+    """Escribe seg_NNN.mp4 (video) y seg_NNN.wav (audio) por corte; devuelve frames totales."""
+    total = 0
+    lista_v, lista_a = [], []
+    for i, p in enumerate(plan):
+        c = p["corte"]
+        n = max(1, round((c.salida - c.entrada) * fps))
+        d = n / fps
+        inicio = max(0.0, c.entrada + p["desfase"])
+        args = ["-ss", f"{inicio:.6f}", "-i", p["fuente"]]
+        if not c.audio:
+            args += ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"]
+        vid, aud = f"seg_{i:03d}.mp4", f"seg_{i:03d}.wav"
+        args += ["-map", "0:v:0", "-vf",
+                 _escalar(ancho, alto, fps) + ",tpad=stop_mode=clone:stop_duration=1",
+                 "-frames:v", n, *CODEC_INTERMEDIO, "-an", vid,
+                 "-map", "0:a:0" if c.audio else "1:a:0", "-af",
+                 f"{FORMATO_AUDIO},apad,atrim=end={d:.6f},afade=t=in:d={FUNDIDO},"
+                 f"afade=t=out:st={max(0.0, d - FUNDIDO):.6f}:d={FUNDIDO}",
+                 "-c:a", "pcm_s16le", "-ar", "48000", "-ac", "2", aud]
+        ffmpeg.ejecutar(args, cwd=trabajo)
+        lista_v.append(f"file '{vid}'")
+        lista_a.append(f"file '{aud}'")
+        total += n
+    (trabajo / "lista_v.txt").write_text("\n".join(lista_v) + "\n", encoding="utf-8")
+    (trabajo / "lista_a.txt").write_text("\n".join(lista_a) + "\n", encoding="utf-8")
+    ffmpeg.ejecutar(["-f", "concat", "-i", "lista_v.txt", "-c", "copy", "programa.mp4"],
+                    cwd=trabajo)
+    ffmpeg.ejecutar(["-f", "concat", "-i", "lista_a.txt", "-c", "copy", "clips.wav"],
+                    cwd=trabajo)
+    return total
+
+
+def _copiar(origen: Path, destino: Path) -> str:
+    shutil.copyfile(origen, destino)
+    return destino.name
+
+
+def _componer(marca: Marca, formato: str, fps: int, duracion: float, cortinilla: str,
+              trabajo: Path) -> None:
+    """Programa + subtítulos + logo, seguido de la cortinilla → compuesto.mkv."""
+    ancho, alto, _ = FORMATOS[formato]
+    if marca.logo_posicion not in POSICIONES_LOGO:
+        raise ValueError(f"logo_posicion desconocida '{marca.logo_posicion}'. "
+                         f"Usa: {', '.join(POSICIONES_LOGO)}.")
+    m = round(marca.logo_margen_relativo * ancho)
+    x, y = (e.format(m=m) for e in POSICIONES_LOGO[marca.logo_posicion])
+    ancho_logo = max(2, round(marca.logo_ancho_relativo * ancho))
+    n_cort = max(1, round(_duracion_video(trabajo / cortinilla) * fps))
+    d_cort = n_cort / fps
+    args = ["-i", "programa.mp4", "-i", "mezcla.wav", "-i", "logo.png", "-i", cortinilla]
+    if _tiene_audio(trabajo / cortinilla):
+        audio_cort = "[3:a]"
+    else:
+        args += ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"]
+        audio_cort = "[4:a]"
+    filtros = [
+        "[0:v]subtitles=subs.ass:fontsdir=fuentes[vs]",
+        f"[2:v]scale={ancho_logo}:-1[lg]",
+        f"[vs][lg]overlay=x={x}:y={y}:format=auto,format=yuv420p,setsar=1[vp]",
+        f"[1:a]{FORMATO_AUDIO},apad,atrim=end={duracion:.6f}[ap]",
+        f"[3:v]{_escalar(ancho, alto, fps)},tpad=stop_mode=clone:stop_duration=1,"
+        f"trim=end_frame={n_cort},setpts=PTS-STARTPTS,format=yuv420p[vc]",
+        f"{audio_cort}{FORMATO_AUDIO},apad,atrim=end={d_cort:.6f},asetpts=PTS-STARTPTS[ac]",
+        "[vp][ap][vc][ac]concat=n=2:v=1:a=1[v][a]",
+    ]
+    args += ["-filter_complex", ";".join(filtros), "-map", "[v]", "-map", "[a]",
+             *CODEC_VIDEO, "-r", fps, "-c:a", "pcm_s16le", "-ar", "48000", "compuesto.mkv"]
+    ffmpeg.ejecutar(args, cwd=trabajo)
+
+
+def render_entregable(pieza: Pieza, inv: Inventario, montaje: Montaje, nombre_version: str,
+                      formato: str, marca: Marca, fps: int, destino: Path) -> Path:
+    """Renderiza un entregable (versión × formato) en `destino`. Devuelve la ruta escrita."""
+    destino = ruta_escribible(pieza, destino)
+    ancho, alto, orient_formato = _formato(formato)
+    if nombre_version not in montaje.versiones:
+        raise ValueError(f"La versión «{nombre_version}» no está en el montaje "
+                         f"(hay: {', '.join(montaje.versiones)}).")
+    version = montaje.versiones[nombre_version]
+    if not version.cortes:
+        raise ValueError(f"La versión «{nombre_version}» no tiene cortes.")
+    if marca.logo is None or not Path(marca.logo).is_file():
+        raise ValueError("Falta el logo de la marca (marca/logo.png): es obligatorio.")
+    cortinilla = marca.cortinillas.get(orient_formato)
+    if cortinilla is None or not Path(cortinilla).is_file():
+        raise ValueError(f"Falta la cortinilla {orient_formato} de la marca "
+                         f"(cortinilla_{orient_formato}.mp4): es obligatoria.")
+    plan = _plan_cortes(inv, version, formato)
+
+    trabajo = ruta_escribible(pieza, pieza.trabajo / "render" / f"{nombre_version}_{formato}")
+    if trabajo.exists():
+        shutil.rmtree(trabajo)
+    (trabajo / "fuentes").mkdir(parents=True)
+    _copiar(Path(marca.logo), trabajo / "logo.png")
+    cort = _copiar(Path(cortinilla), trabajo / f"cortinilla{Path(cortinilla).suffix.lower()}")
+    if marca.fuente is not None and Path(marca.fuente).is_file():
+        shutil.copyfile(marca.fuente, trabajo / "fuentes" / Path(marca.fuente).name)
+    palabras = _palabras_version(pieza, nombre_version, version)
+    escribir_ass(agrupar(palabras), formato, marca, trabajo / "subs.ass")
+
+    frames = _segmentos(plan, ancho, alto, fps, trabajo)
+    duracion = frames / fps
+    mezclar(pieza, inv, version, "clips.wav", duracion, "mezcla.wav", trabajo)
+    _componer(marca, formato, fps, duracion, cort, trabajo)
+
+    medida = medir_loudness("compuesto.mkv", trabajo)
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    parcial = ruta_escribible(pieza, destino.with_name(destino.stem + ".parcial.mp4"))
+    try:
+        ffmpeg.ejecutar(["-i", "compuesto.mkv", "-map", "0:v:0", "-map", "0:a:0",
+                         "-c:v", "copy", "-af", filtro_loudnorm(medida),
+                         "-c:a", "aac", "-b:a", "192k", "-ar", "48000",
+                         "-movflags", "+faststart", parcial], cwd=trabajo)
+        parcial.replace(destino)
+    finally:
+        parcial.unlink(missing_ok=True)
+    return destino
+
+
+def render_todo(pieza: Pieza, inv: Inventario, montaje: Montaje, cfg: Config, marca: Marca,
+                destino_dir: Path, formatos: list[str] | None = None) -> list[Path]:
+    """Renderiza todas las versiones × formatos y escribe `<version>.srt`."""
+    destino_dir = ruta_escribible(pieza, destino_dir)
+    destino_dir.mkdir(parents=True, exist_ok=True)
+    fps = fps_salida(inv)
+    escritos: list[Path] = []
+    for nombre, version in montaje.versiones.items():
+        for formato in formatos or cfg.formatos:
+            escritos.append(render_entregable(pieza, inv, montaje, nombre, formato, marca,
+                                              fps, destino_dir / f"{nombre}_{formato}.mp4"))
+        srt = ruta_escribible(pieza, destino_dir / f"{nombre}.srt")
+        escribir_srt(_palabras_version(pieza, nombre, version), srt)
+        escritos.append(srt)
+    return escritos
