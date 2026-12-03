@@ -6,6 +6,7 @@ modo que rutas de Windows con espacios, acentos o `C:` no rompen los filtergraph
 """
 from __future__ import annotations
 
+import re
 import shutil
 from pathlib import Path
 
@@ -25,11 +26,16 @@ FORMATOS = {"9x16": (1080, 1920, "vertical"), "4x5": (1080, 1350, "vertical"),
             "16x9": (1920, 1080, "horizontal")}
 FUNDIDO = 0.015
 POSICIONES_LOGO = {
-    "arriba_derecha": ("main_w-overlay_w-{m}", "{m}"),
-    "arriba_izquierda": ("{m}", "{m}"),
-    "abajo_derecha": ("main_w-overlay_w-{m}", "main_h-overlay_h-{m}"),
-    "abajo_izquierda": ("{m}", "main_h-overlay_h-{m}"),
+    "arriba_derecha": ("main_w-overlay_w-{m}", "{y}"),
+    "arriba_izquierda": ("{m}", "{y}"),
+    "abajo_derecha": ("main_w-overlay_w-{m}", "main_h-overlay_h-{y}"),
+    "abajo_izquierda": ("{m}", "main_h-overlay_h-{y}"),
 }
+# Archivos que escribe el estudio en entregables/ (los demás no se tocan nunca).
+_RE_MP4 = re.compile(r"^(?P<v>.+)_(?P<f>" + "|".join(map(re.escape, FORMATOS)) + r")\.mp4$")
+_RE_PROYECTO = re.compile(r"^(?P<v>.+)_(?:premiere|resolve)_(?:vertical|horizontal)"
+                          r"\.(?:xml|fcpxml)$")
+MARCA_APROBADO = ".aprobado"
 CODEC_VIDEO = ["-c:v", "libx264", "-crf", "18", "-preset", "medium", "-pix_fmt", "yuv420p"]
 CODEC_INTERMEDIO = ["-c:v", "libx264", "-crf", "14", "-preset", "veryfast",
                     "-pix_fmt", "yuv420p"]
@@ -95,8 +101,19 @@ def frames_cortes(version: VersionMontaje, fps: int) -> list[int]:
     return frames
 
 
+def _normalizado(clip: Clip, orient: str) -> Path:
+    norm = clip.camaras[orient].normalizado
+    if norm is None or not Path(norm).exists():
+        raise ValueError(f"El clip {clip.id} ({orient}) no está normalizado. "
+                         f"Ejecuta la normalización antes de renderizar.")
+    return Path(norm)
+
+
 def _plan_cortes(inv: Inventario, version: VersionMontaje, formato: str,
                  fps: int) -> list[dict]:
+    """Por corte: imagen de la cámara del formato (con su desfase) y audio de diálogo
+    siempre de la cámara de referencia (tiempo del montaje, sin desfase), igual en todos
+    los formatos."""
     clips = {c.id: c for c in inv.clips}
     tol = 1.0 / fps
     plan = []
@@ -105,17 +122,15 @@ def _plan_cortes(inv: Inventario, version: VersionMontaje, formato: str,
         if clip is None:
             raise ValueError(f"Corte {i}: el clip {corte.clip} no existe en el inventario.")
         orient, modo = _orientacion_para(clip, formato)
-        norm = clip.camaras[orient].normalizado
-        if norm is None or not Path(norm).exists():
-            raise ValueError(f"El clip {clip.id} ({orient}) no está normalizado. "
-                             f"Ejecuta la normalización antes de renderizar.")
+        norm = _normalizado(clip, orient)
+        audio = _normalizado(clip, clip.referencia) if corte.audio else None
         desfase = clip.desfases.get(orient, 0.0)
         ini, fin = corte.entrada + desfase, corte.salida + desfase
         dur = clip.camaras[orient].duracion
         if ini < -tol or fin > dur + tol:
             raise ValueError(f"Corte {i}: el tramo [{ini:.2f}, {fin:.2f}] s queda fuera de la "
                              f"cámara {orient} del clip {clip.id} (dura {dur:.2f} s).")
-        plan.append({"corte": corte, "fuente": Path(norm), "modo": modo,
+        plan.append({"corte": corte, "fuente": norm, "audio": audio, "modo": modo,
                      "desfase": desfase, "frames": n})
     return plan
 
@@ -130,13 +145,15 @@ def _segmentos(plan: list[dict], ancho: int, alto: int, fps: int, trabajo: Path)
         d = n / fps
         inicio = max(0.0, c.entrada + p["desfase"])
         args = ["-ss", f"{inicio:.6f}", "-i", p["fuente"]]
-        if not c.audio:
+        if p["audio"] is not None:
+            args += ["-ss", f"{max(0.0, c.entrada):.6f}", "-i", p["audio"]]
+        else:
             args += ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"]
         vid, aud = f"seg_{i:03d}.mp4", f"seg_{i:03d}.wav"
         args += ["-map", "0:v:0", "-vf",
                  _escalar(ancho, alto, fps) + ",tpad=stop_mode=clone:stop_duration=1",
                  "-frames:v", n, *CODEC_INTERMEDIO, "-an", vid,
-                 "-map", "0:a:0" if c.audio else "1:a:0", "-af",
+                 "-map", "1:a:0", "-af",
                  f"{FORMATO_AUDIO},apad,atrim=end={d:.6f},afade=t=in:d={FUNDIDO},"
                  f"afade=t=out:st={max(0.0, d - FUNDIDO):.6f}:d={FUNDIDO}",
                  "-c:a", "pcm_s16le", "-ar", "48000", "-ac", "2", aud]
@@ -158,15 +175,26 @@ def _copiar(origen: Path, destino: Path) -> str:
     return destino.name
 
 
-def _componer(marca: Marca, formato: str, fps: int, duracion: float, cortinilla: str,
-              trabajo: Path) -> None:
-    """Programa + subtítulos + logo, seguido de la cortinilla → compuesto.mkv."""
-    ancho, alto, _ = FORMATOS[formato]
+def posicion_logo(marca: Marca, formato: str) -> tuple[str, str]:
+    """Expresiones x, y del overlay del logo. En vertical el logo nunca entra en la franja
+    que tapa la interfaz de TikTok/Reels (zonas_seguras: arriba/abajo)."""
+    ancho, alto, _ = _formato(formato)
     if marca.logo_posicion not in POSICIONES_LOGO:
         raise ValueError(f"logo_posicion desconocida '{marca.logo_posicion}'. "
                          f"Usa: {', '.join(POSICIONES_LOGO)}.")
     m = round(marca.logo_margen_relativo * ancho)
-    x, y = (e.format(m=m) for e in POSICIONES_LOGO[marca.logo_posicion])
+    zonas = marca.zonas_seguras.get(formato, {})
+    lado = "arriba" if marca.logo_posicion.startswith("arriba") else "abajo"
+    y = max(m, round(float(zonas.get(lado, 0.0)) * alto))
+    x_expr, y_expr = POSICIONES_LOGO[marca.logo_posicion]
+    return x_expr.format(m=m), y_expr.format(y=y)
+
+
+def _componer(marca: Marca, formato: str, fps: int, duracion: float, cortinilla: str,
+              trabajo: Path) -> None:
+    """Programa + subtítulos + logo, seguido de la cortinilla → compuesto.mkv."""
+    ancho, alto, _ = FORMATOS[formato]
+    x, y = posicion_logo(marca, formato)
     ancho_logo = max(2, round(marca.logo_ancho_relativo * ancho))
     n_cort = max(1, round(_duracion_video(trabajo / cortinilla) * fps))
     d_cort = n_cort / fps
@@ -244,15 +272,46 @@ def render_entregable(pieza: Pieza, inv: Inventario, montaje: Montaje, nombre_ve
     return destino
 
 
+def limpiar_entregables(pieza: Pieza, carpeta: Path, versiones: list[str],
+                        formatos: list[str]) -> list[Path]:
+    """Antes de renderizar, borra de `carpeta` (sin entrar en subcarpetas) los archivos del
+    estudio que no corresponden al encargo actual: vídeos <version>_<formato>.mp4, .srt y
+    proyectos de edición de versiones o formatos que ya no se piden, y la marca de
+    aprobación (un render nuevo hay que revisarlo y aprobarlo de nuevo)."""
+    borrados = []
+    if not carpeta.is_dir():
+        return borrados
+    for f in sorted(carpeta.iterdir()):
+        if not f.is_file():
+            continue
+        m_mp4, m_proy = _RE_MP4.match(f.name), _RE_PROYECTO.match(f.name)
+        if f.name == MARCA_APROBADO:
+            sobra = True
+        elif m_mp4:
+            sobra = m_mp4["v"] not in versiones or m_mp4["f"] not in formatos
+        elif f.suffix.lower() == ".srt":
+            sobra = f.stem not in versiones
+        elif m_proy:
+            sobra = m_proy["v"] not in versiones
+        else:
+            sobra = False
+        if sobra:
+            ruta_escribible(pieza, f).unlink()
+            borrados.append(f)
+    return borrados
+
+
 def render_todo(pieza: Pieza, inv: Inventario, montaje: Montaje, cfg: Config, marca: Marca,
                 destino_dir: Path, formatos: list[str] | None = None) -> list[Path]:
     """Renderiza todas las versiones × formatos y escribe `<version>.srt`."""
     destino_dir = ruta_escribible(pieza, destino_dir)
     destino_dir.mkdir(parents=True, exist_ok=True)
+    formatos = list(formatos or cfg.formatos)
+    limpiar_entregables(pieza, destino_dir, list(montaje.versiones), formatos)
     fps = fps_salida(inv)
     escritos: list[Path] = []
     for nombre, version in montaje.versiones.items():
-        for formato in formatos or cfg.formatos:
+        for formato in formatos:
             escritos.append(render_entregable(pieza, inv, montaje, nombre, formato, marca,
                                               fps, destino_dir / f"{nombre}_{formato}.mp4"))
         srt = ruta_escribible(pieza, destino_dir / f"{nombre}.srt")

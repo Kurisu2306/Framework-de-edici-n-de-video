@@ -106,8 +106,13 @@ def test_render_16x9_usa_horizontal(base):
     assert FORMATOS["16x9"] == (1920, 1080, "horizontal")
 
     pieza = base["pieza"]
+    copia = base["tmp"] / "copia_9x16.mp4"
+    shutil.copyfile(base["salida"], copia)
     rutas = render_todo(pieza, base["inv"], base["montaje"], Config(proyectos=base["tmp"]),
                         base["marca"], pieza.entregables, formatos=["16x9"])
+    # el 9x16 ya no se pide: render_todo lo retira (se restaura para las demás pruebas)
+    assert not base["salida"].exists()
+    shutil.move(str(copia), str(base["salida"]))
     mp4 = (pieza.entregables / "completa_16x9.mp4").resolve()
     srt = (pieza.entregables / "completa.srt").resolve()
     assert set(rutas) == {mp4, srt}
@@ -298,3 +303,71 @@ def test_corregir_sonoridad_con_limitador(tmp):
     assert (i, pico) == medir_ebur128(ruta)
     assert not (tmp / "temporal.mp4").exists()
     assert any(s["codec_type"] == "video" for s in sondear(ruta)["streams"])
+
+
+def _volumen_medio(ruta: Path, hasta: float) -> float:
+    r = subprocess.run(["ffmpeg", "-nostdin", "-hide_banner", "-t", f"{hasta}", "-i", str(ruta),
+                        "-vn", "-af", "volumedetect", "-f", "null", "-"],
+                       capture_output=True, text=True, encoding="utf-8", errors="replace")
+    return float(re.search(r"mean_volume:\s*(-?[\d.]+|-inf) dB", r.stderr).group(1)
+                 .replace("-inf", "-200"))
+
+
+def test_render_audio_de_dialogo_desde_camara_de_referencia(tmp, base):
+    """La vertical (9x16) graba solo silencio: el diálogo sale de la horizontal."""
+    pieza = crear_pieza(tmp, escenas=1, tomas=1)
+    vertical = pieza.bruto / "E01_T01_V.mp4"
+    muda = tmp / "muda.mp4"
+    ejecutar(["-i", vertical, "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo",
+              "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "aac", "-shortest", muda])
+    shutil.move(str(muda), str(vertical))
+    inv = normalizar(pieza, crear_inventario(pieza, Config(proyectos=tmp)))
+    assert inv.clips[0].referencia == "horizontal"
+    pieza.trabajo.mkdir(parents=True, exist_ok=True)
+    (pieza.trabajo / "subtitulos_completa.json").write_text("[]", encoding="utf-8")
+    m = Montaje(versiones={"completa": VersionMontaje(cortes=[Corte("E01_T01", 0.0, 2.5)])})
+    salida = render_entregable(pieza, inv, m, "completa", "9x16", base["marca"],
+                               fps_salida(inv), pieza.entregables / "completa_9x16.mp4")
+    assert _volumen_medio(salida, 2.4) > -40
+
+
+def test_posicion_logo_respeta_zonas_seguras():
+    from estudio.config import Marca
+    from estudio.render import posicion_logo
+    marca = Marca()
+    # 9x16: la barra superior de TikTok/Reels ocupa el 10 % (192 px) > margen (43 px)
+    assert posicion_logo(marca, "9x16") == ("main_w-overlay_w-43", "192")
+    marca.logo_posicion = "abajo_izquierda"
+    assert posicion_logo(marca, "9x16") == ("43", "main_h-overlay_h-480")
+    marca.logo_posicion = "arriba_izquierda"
+    marca.zonas_seguras["16x9"]["arriba"] = 0.0
+    assert posicion_logo(marca, "16x9") == ("77", "77")    # margen 0.04 × 1920
+    marca.logo_posicion = "centro"
+    with pytest.raises(ValueError, match="logo_posicion"):
+        posicion_logo(marca, "9x16")
+
+
+def test_render_todo_borra_entregables_obsoletos(tmp, base, monkeypatch):
+    import estudio.render as modulo
+    pieza = crear_pieza(tmp, escenas=1, tomas=1)
+    ent = pieza.entregables
+    ent.mkdir(parents=True)
+    (ent / "REVISAR").mkdir()
+    viejos = ["15s_9x16.mp4", "completa_16x9.mp4", "15s.srt", "15s_premiere_vertical.xml",
+              "15s_resolve_horizontal.fcpxml", ".aprobado"]
+    conservar = ["completa_9x16.mp4", "completa.srt", "completa_premiere_vertical.xml",
+                 "notas del cliente.txt", "REVISAR"]
+    for n in viejos + conservar[:-1]:
+        (ent / n).write_text("x", encoding="utf-8")
+    (ent / "REVISAR" / "15s_9x16.mp4").write_text("x", encoding="utf-8")
+    llamadas = []
+    monkeypatch.setattr(modulo, "render_entregable",
+                        lambda *a, **k: llamadas.append(a[4]) or a[-1])
+    monkeypatch.setattr(modulo, "_palabras_version", lambda *a: [])
+    m = Montaje(versiones={"completa": VersionMontaje(cortes=[Corte("E01_T01", 0, 1)])})
+    from estudio.inventario import Inventario
+    modulo.render_todo(pieza, Inventario(), m, Config(proyectos=tmp), base["marca"], ent,
+                       formatos=["9x16"])
+    assert llamadas == ["9x16"]
+    assert sorted(p.name for p in ent.iterdir()) == sorted(conservar)
+    assert (ent / "REVISAR" / "15s_9x16.mp4").is_file()

@@ -59,7 +59,7 @@ o acentos: `./estudio preparar "Anuncio verano ñ"`).
 | `./estudio nueva-pieza <nombre>` | Crea la carpeta de una pieza con plantillas de guion y notas. |
 | `./estudio preparar <pieza>` | Inventario, normalización (vídeo 4K reducido a 1920 px y HDR de móvil convertido a SDR), sincronía de cámaras, guion y análisis (transcripción por palabra, silencios, planos, fotogramas). Reanudable: no repite lo ya hecho. Avisa si queda poco espacio en disco. |
 | `./estudio validar <pieza>` | Valida `_trabajo/montaje.json`, ajusta los bordes fuera de las palabras y muestra la duración de cada versión. Imprime **"Montaje válido"** o la lista de errores (código 1). |
-| `./estudio render <pieza>` | Renderiza todos los entregables + `.srt` + proyectos de Premiere/Resolve en `entregables/`. |
+| `./estudio render <pieza>` | Renderiza todos los entregables + `.srt` + proyectos de Premiere/Resolve en `entregables/` (y retira los de versiones o formatos que ya no se piden). El audio de diálogo sale siempre de la cámara de referencia, igual en todos los formatos. |
 | `./estudio revisar <pieza>` | Control de calidad: resolución, duración, sonoridad, texto frente al guion, silencios. Imprime **"Iteración n de 3"**, los problemas y los **fotogramas a mirar**. Código 0 = todo correcto, código 2 = hay problemas. |
 | `./estudio cerrar <pieza> --ok` / `--revisar` | Cierra la pieza; `--revisar` mueve los entregables a `entregables/REVISAR/` para revisión humana. |
 | `./estudio reeditar <pieza>` | Guarda los entregables actuales en `entregables_vN/` y borra montaje, subtítulos y revisión (conserva el análisis). |

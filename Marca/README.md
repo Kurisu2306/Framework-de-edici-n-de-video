@@ -34,7 +34,7 @@ Se puede editar con cualquier editor de texto. Valores:
 | `color_resaltado` | `"#FFD400"` | Color de la palabra que se está diciendo. |
 | `color_borde` | `"#000000"` | Contorno de las letras (legibilidad sobre cualquier fondo). |
 | `tamano_relativo` | `0.055` | Tamaño de letra como fracción del ancho del vídeo. |
-| `logo_posicion` | `"arriba_derecha"` | `arriba_derecha`, `arriba_izquierda`, `abajo_derecha` o `abajo_izquierda`. |
+| `logo_posicion` | `"arriba_derecha"` | `arriba_derecha`, `arriba_izquierda`, `abajo_derecha` o `abajo_izquierda`. El logo nunca entra en las `zonas_seguras` (arriba la barra de TikTok/Reels, abajo sus botones y textos). |
 | `logo_ancho_relativo` | `0.14` | Ancho del logo como fracción del ancho del vídeo. |
 | `logo_margen_relativo` | `0.04` | Separación del logo respecto al borde. |
 | `zonas_seguras` | 9x16: abajo 0.25, arriba 0.10 · 4x5: 0.15 / 0.08 · 16x9: 0.10 / 0.06 | Fracción de la altura que se deja libre (la interfaz de TikTok/Reels tapa la parte de abajo). Los subtítulos se colocan por encima de `abajo`. |
