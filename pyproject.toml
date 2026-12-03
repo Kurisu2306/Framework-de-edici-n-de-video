@@ -12,6 +12,7 @@ dependencies = [
     "scenedetect>=0.6",
     "python-docx>=1.1",
     "pypdf>=4.0",
+    "scipy>=1.11",
 ]
 
 [tool.setuptools]
