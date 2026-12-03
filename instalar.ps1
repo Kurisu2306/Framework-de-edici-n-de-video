@@ -1,7 +1,6 @@
 ﻿# Instalador del estudio de vídeo para Windows 10/11.
 # Uso (PowerShell, en la carpeta del estudio):
-#   Set-ExecutionPolicy -Scope Process Bypass
-#   .\instalar.ps1
+#   instalar.cmd   (desde cmd o PowerShell, o con doble clic)
 # Se puede ejecutar tantas veces como haga falta: solo instala lo que falte.
 $ErrorActionPreference = "Stop"
 
@@ -54,6 +53,22 @@ function Recargar-Path {
     $env:Path = "$maquina;$usuario"
 }
 
+function Intentar([string]$programa, [string[]]$argumentos) {
+    # Como Funciona, pero mostrando la salida (descargas largas con barra de progreso).
+    $anterior = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    try {
+        & $programa @argumentos
+        return ($LASTEXITCODE -eq 0)
+    }
+    catch {
+        return $false
+    }
+    finally {
+        $ErrorActionPreference = $anterior
+    }
+}
+
 # Códigos de winget que no son un error: "ya instalado" y "no hay actualización aplicable".
 $WingetYaInstalado = @(-1978335189, -1978335135)
 
@@ -62,7 +77,9 @@ function Instalar-ConWinget([string]$id, [string]$nombre, [string]$comando) {
         throw "No se encuentra winget. Instala ""Instalador de aplicación"" desde Microsoft Store e inténtalo de nuevo, o instala $nombre a mano."
     }
     Write-Host "    Instalando $nombre con winget (puede tardar unos minutos)..."
-    & winget install -e --id $id --accept-source-agreements --accept-package-agreements
+    # --source winget: sin él, winget también consulta Microsoft Store (msstore), que
+    # falla en redes con inspección de certificados y hace fallar la instalación.
+    & winget install -e --id $id --source winget --accept-source-agreements --accept-package-agreements
     $codigo = $LASTEXITCODE
     if ($codigo -ne 0 -and ($WingetYaInstalado -notcontains $codigo)) {
         throw "Ha fallado: instalar $nombre con winget (código $codigo)."
@@ -70,7 +87,7 @@ function Instalar-ConWinget([string]$id, [string]$nombre, [string]$comando) {
     Recargar-Path
     if ($comando -and -not (Get-Command $comando -ErrorAction SilentlyContinue)) {
         Aviso "$nombre está instalado pero Windows todavía no lo encuentra ($comando)."
-        Aviso "Cierra PowerShell, ábrelo de nuevo en esta carpeta y vuelve a ejecutar .\instalar.ps1"
+        Aviso "Cierra esta ventana, abre otra en esta carpeta y vuelve a ejecutar instalar.cmd"
     }
 }
 
@@ -104,7 +121,7 @@ try {
     else {
         Instalar-ConWinget "Gyan.FFmpeg" "FFmpeg" "ffmpeg"
         if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
-            throw "FFmpeg se ha instalado pero no aparece en el PATH. Cierra PowerShell, ábrelo de nuevo y vuelve a ejecutar .\instalar.ps1"
+            throw "FFmpeg se ha instalado pero no aparece en el PATH. Cierra esta ventana, abre otra en esta carpeta y vuelve a ejecutar instalar.cmd"
         }
         Ok "FFmpeg instalado."
     }
@@ -123,7 +140,7 @@ try {
             $usarPython = Funciona "python" @("-c", "import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)")
         }
         if (-not ($usarPy -or $usarPython)) {
-            throw "Python se ha instalado pero no se encuentra. Cierra PowerShell, ábrelo de nuevo y vuelve a ejecutar .\instalar.ps1"
+            throw "Python se ha instalado pero no se encuentra. Cierra esta ventana, abre otra en esta carpeta y vuelve a ejecutar instalar.cmd"
         }
     }
     Ok "Python disponible."
@@ -151,8 +168,8 @@ try {
     if (Get-Command nvidia-smi -ErrorAction SilentlyContinue) {
         Write-Host "    Se ha detectado una GPU NVIDIA: se prueba para transcribir más rápido."
         $gpuOk = $false
-        Write-Host "    Instalando las librerías CUDA (más de 1 GB; puede tardar varios minutos sin mostrar nada)..."
-        if (-not (Funciona $python @("-m", "pip", "install", "nvidia-cublas-cu12", "nvidia-cudnn-cu12"))) {
+        Write-Host "    Instalando las librerías CUDA (más de 1 GB; puede tardar varios minutos)..."
+        if (-not (Intentar $python @("-m", "pip", "install", "nvidia-cublas-cu12", "nvidia-cudnn-cu12"))) {
             Aviso "No se pudieron instalar las librerías CUDA; se usará el procesador (CPU)."
         }
         else {
@@ -173,9 +190,10 @@ list(segmentos)
 print("GPU OK")
 '@
             [IO.File]::WriteAllText($prueba, $codigoPrueba, (New-Object System.Text.UTF8Encoding($false)))
-            if (Funciona $python @($prueba, "small")) {
-                Write-Host "    La GPU funciona. Descargando el modelo Whisper medium (más preciso)..."
-                if (Funciona $python @("-c", "from faster_whisper.utils import download_model; download_model('medium')")) {
+            Write-Host "    Probando la GPU (descarga el modelo small, unos 0,5 GB)..."
+            if (Intentar $python @($prueba, "small")) {
+                Write-Host "    La GPU funciona. Descargando el modelo Whisper medium (más preciso, 1,5 GB)..."
+                if (Intentar $python @("-c", "from faster_whisper.utils import download_model; download_model('medium')")) {
                     $gpuOk = $true
                 }
                 else {
@@ -184,7 +202,7 @@ print("GPU OK")
             }
             else {
                 Aviso "La GPU no ha funcionado con Whisper; se usará el procesador (CPU)."
-                Aviso "Actualizar el controlador de NVIDIA y volver a ejecutar .\instalar.ps1 puede solucionarlo."
+                Aviso "Actualizar el controlador de NVIDIA y volver a ejecutar instalar.cmd puede solucionarlo."
             }
             Remove-Item $prueba -ErrorAction SilentlyContinue
         }
@@ -243,13 +261,13 @@ print("GPU OK")
     else {
         Write-Host ""
         Aviso "Instalación terminada, pero falta algo (marcado con una X arriba)."
-        Aviso "Si solo faltan archivos de Marca (logo y cortinillas), cópialos en la carpeta Marca y ejecuta .\comprobar.ps1"
+        Aviso "Si solo faltan archivos de Marca (logo y cortinillas), cópialos en la carpeta Marca y ejecuta comprobar.cmd"
     }
 }
 catch {
     Write-Host ""
     Write-Host "ERROR: $($_.Exception.Message)" -ForegroundColor Red
-    Write-Host "Corrige el problema y vuelve a ejecutar .\instalar.ps1 (es seguro repetirlo)." -ForegroundColor Red
+    Write-Host "Corrige el problema y vuelve a ejecutar instalar.cmd (es seguro repetirlo)." -ForegroundColor Red
     exit 1
 }
 finally {

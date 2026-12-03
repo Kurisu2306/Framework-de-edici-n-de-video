@@ -89,7 +89,7 @@ def test_comandos_documentados_existen():
 def test_claude_md_reglas_y_flujo():
     texto = (RAIZ / "CLAUDE.md").read_text(encoding="utf-8")
     for clave in ("bruto", "INFORME.md", "montaje.json", "motivo", "notas.txt",
-                  "subtitulos_", "Iteración", "instalar.ps1", "GitHub"):
+                  "subtitulos_", "Iteración", "instalar.cmd", "GitHub"):
         assert clave in texto, clave
     orden = [texto.index(f"./estudio {c}") for c in
              ("preparar", "validar", "render", "revisar", "cerrar")]
@@ -166,3 +166,11 @@ def test_gitignore_deja_fuera_marca_y_videos():
 def test_editar_todo_un_subagente_por_pieza_en_secuencia():
     texto = (RAIZ / ".claude" / "skills" / "editar-todo" / "SKILL.md").read_text(encoding="utf-8")
     assert "subagente" in texto and "Nunca en paralelo" in texto
+
+
+def test_instalador_para_cmd_y_sin_msstore():
+    cmd = (RAIZ / "instalar.cmd").read_bytes()
+    assert b"\r\n" in cmd and b"-ExecutionPolicy Bypass" in cmd and b"instalar.ps1" in cmd
+    instalar = (RAIZ / "instalar.ps1").read_text(encoding="utf-8-sig")
+    # msstore falla en redes con inspección de certificados: solo la fuente winget
+    assert "--source winget" in instalar

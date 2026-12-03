@@ -27,7 +27,7 @@ Lee `notas.txt` si existe, **antes de nada**:
 
 `./estudio preparar "<pieza>"`. Lee la salida: clips por escena, cámaras, desfases,
 locuciones, música y **avisos** (archivos sin clasificar, tomas duplicadas). Si falla por
-falta de FFmpeg/Whisper/entorno, para y dile al equipo que ejecute `.\instalar.ps1`.
+falta de FFmpeg/Whisper/entorno, para y dile al equipo que ejecute `instalar.cmd`.
 
 Archivos sin clasificar: **no los renombres** (están en `bruto/`, solo lectura). Si son
 necesarios para la pieza, para y pide al equipo que los renombre con escena y toma (p. ej.

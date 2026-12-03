@@ -7,7 +7,7 @@ description: Edita todas las piezas pendientes de Proyectos/ una tras otra, cada
 
 1. **Comprobar el entorno**: `./estudio comprobar` (PowerShell: `.\estudio.cmd comprobar`).
    Si dice que faltan elementos críticos, no sigas: explica al equipo qué falta. Si es
-   el entorno (FFmpeg, paquetes, Whisper) → que ejecute `.\instalar.ps1` en PowerShell;
+   el entorno (FFmpeg, paquetes, Whisper) → que ejecute `instalar.cmd` en la carpeta del estudio;
    si son archivos de `Marca/` → cuáles (ver `Marca/README.md`).
 2. **Listar**: `./estudio estado`. Cada pieza aparece con su estado:
    - `pendiente` → se edita.

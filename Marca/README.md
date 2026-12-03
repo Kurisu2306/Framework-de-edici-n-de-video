@@ -18,7 +18,7 @@ Las dos cortinillas son obligatorias. Cuentan dentro de la duración máxima: co
 cortinilla de 3 s, la versión de 30 s tiene 27 s de contenido. Cuanto más corta, más
 tiempo queda para el mensaje.
 
-Para comprobar que está todo: `.\comprobar.ps1` en PowerShell (o pide a Claude
+Para comprobar que está todo: `comprobar.cmd` (doble clic) (o pide a Claude
 "comprueba la instalación").
 
 ## `marca.json` (estilo)

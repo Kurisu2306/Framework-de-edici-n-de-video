@@ -7,7 +7,7 @@ if [ -x "$DIR/.venv/Scripts/python.exe" ]; then
 elif [ -x "$DIR/.venv/bin/python" ]; then
   PY="$DIR/.venv/bin/python"
 else
-  echo "No está instalado el entorno de Python. Ejecuta .\\instalar.ps1 en PowerShell." >&2
+  echo "No está instalado el entorno de Python. Ejecuta instalar.cmd en la carpeta del estudio." >&2
   exit 1
 fi
 export PYTHONUTF8=1
