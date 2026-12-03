@@ -105,3 +105,13 @@ def test_procesar_guion_sin_archivo(tmp):
     pieza = Pieza(tmp)
     with pytest.raises(FileNotFoundError, match="guion"):
         procesar_guion(pieza)
+
+
+def test_lineas_numeradas_en_cuerpo_no_dividen():
+    texto = ("ESCENA 1 – Oferta\nVOZ: precio\n19.99 – oferta\n"
+             "2024 - ventas récord\n1) beneficio\nESCENA 2\nfin\n")
+    escenas = dividir_escenas(texto)
+    assert [e.numero for e in escenas] == ["1", "2"]
+    assert "2024 - ventas récord" in escenas[0].texto
+    assert "1) beneficio" in escenas[0].texto
+    assert escenas[1].texto == "fin"

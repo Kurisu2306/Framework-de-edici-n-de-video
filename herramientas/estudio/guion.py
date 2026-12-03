@@ -38,18 +38,25 @@ def leer_texto(ruta: Path) -> str:
     raise ValueError(f"Formato de guion no soportado: {ruta.name} (use txt, md, docx o pdf)")
 
 
-def _cabecera(linea: str) -> tuple[str, str] | None:
-    m = _CABECERA_ESCENA.match(linea) or _CABECERA_NUMERADA.match(linea)
+def _cabecera(linea: str, patron: re.Pattern[str]) -> tuple[str, str] | None:
+    m = patron.match(linea)
     if m is None:
         return None
     return str(int(m.group(1))), m.group(2).strip(_SEPARADORES_TITULO)
 
 
 def dividir_escenas(texto: str) -> list[EscenaGuion]:
+    lineas = texto.splitlines()
+    # Un guion usa un solo estilo de cabecera: si hay "ESCENA N", las líneas
+    # numeradas del cuerpo no deben dividir.
+    if any(_CABECERA_ESCENA.match(linea) for linea in lineas):
+        patron = _CABECERA_ESCENA
+    else:
+        patron = _CABECERA_NUMERADA
     escenas: list[EscenaGuion] = []
     actual: tuple[str, str, list[str]] | None = None
-    for linea in texto.splitlines():
-        cabecera = _cabecera(linea)
+    for linea in lineas:
+        cabecera = _cabecera(linea, patron)
         if cabecera is not None:
             if actual is not None:
                 escenas.append(EscenaGuion(actual[0], actual[1], "\n".join(actual[2]).strip()))
