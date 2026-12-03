@@ -196,6 +196,11 @@ se queja de `config.json`, ejecuta antes
   carpeta del estudio: `Set-ExecutionPolicy -Scope Process Bypass` y `.\instalar.ps1`.
 - **Faltan las cortinillas / el logo** → copia los archivos en `Marca\` con esos
   nombres exactos y ejecuta `.\comprobar.ps1`.
+- **"Queda poco espacio en el disco"** → el estudio necesita unas 3 veces el tamaño del
+  material en bruto libre (copias de trabajo y renders). Libera espacio o borra la
+  carpeta `_trabajo\` de piezas ya entregadas (se puede regenerar).
+- **Vídeos de iPhone con colores lavados** → son vídeos HDR; `.\comprobar.ps1` indica si
+  tu FFmpeg puede convertirlos (zscale). Si no, vuelve a ejecutar `.\instalar.ps1`.
 - **Un vídeo no se usa** → revisa que su nombre tenga escena y toma; el `INFORME.md`
   lista los archivos que no se pudieron clasificar.
 - **Comandos útiles** (PowerShell, en la carpeta del estudio):

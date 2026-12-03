@@ -13,6 +13,8 @@ from .rutas import Pieza
 
 EXT_VIDEO = (".mp4", ".mov", ".m4v", ".mkv", ".mts", ".avi")
 EXT_AUDIO = (".wav", ".mp3", ".m4a", ".aac", ".flac")
+# Funciones de transferencia HDR: HLG (iPhone, la mayoría de móviles) y PQ (HDR10/Dolby).
+TRANSFERENCIAS_HDR = ("arib-std-b67", "smpte2084")
 
 
 @dataclass
@@ -26,6 +28,7 @@ class Camara:
     orientacion: str
     normalizado: Path | None = None
     proxy: Path | None = None
+    hdr: bool = False
 
 
 @dataclass
@@ -124,8 +127,9 @@ def _leer_camara(ruta: Path) -> Camara:
         dur = float(v.get("duration") or info.get("format", {}).get("duration") or 0)
     except ValueError:
         dur = 0.0
+    hdr = str(v.get("color_transfer") or "").lower() in TRANSFERENCIAS_HDR
     return Camara(ruta=ruta, ancho=ancho, alto=alto, fps=fps, duracion=dur, vfr=vfr,
-                  orientacion="vertical" if alto > ancho else "horizontal")
+                  orientacion="vertical" if alto > ancho else "horizontal", hdr=hdr)
 
 
 def _archivos(carpeta: Path, exts: tuple[str, ...]) -> list[Path]:

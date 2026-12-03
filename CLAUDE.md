@@ -57,7 +57,7 @@ o acentos: `./estudio preparar "Anuncio verano ñ"`).
 | `./estudio comprobar` | Comprueba FFmpeg, paquetes, modelo Whisper, GPU y `Marca/`. Código 1 si falta algo crítico. |
 | `./estudio estado` | Lista las piezas: `pendiente`, `hecha`, `revisar`, `sin_material`, `sin_guion`. |
 | `./estudio nueva-pieza <nombre>` | Crea la carpeta de una pieza con plantillas de guion y notas. |
-| `./estudio preparar <pieza>` | Inventario, normalización, sincronía de cámaras, guion y análisis (transcripción por palabra, silencios, planos, fotogramas). Reanudable: no repite lo ya hecho. |
+| `./estudio preparar <pieza>` | Inventario, normalización (vídeo 4K reducido a 1920 px y HDR de móvil convertido a SDR), sincronía de cámaras, guion y análisis (transcripción por palabra, silencios, planos, fotogramas). Reanudable: no repite lo ya hecho. Avisa si queda poco espacio en disco. |
 | `./estudio validar <pieza>` | Valida `_trabajo/montaje.json`, ajusta los bordes fuera de las palabras y muestra la duración de cada versión. Imprime **"Montaje válido"** o la lista de errores (código 1). |
 | `./estudio render <pieza>` | Renderiza todos los entregables + `.srt` + proyectos de Premiere/Resolve en `entregables/`. |
 | `./estudio revisar <pieza>` | Control de calidad: resolución, duración, sonoridad, texto frente al guion, silencios. Imprime **"Iteración n de 3"**, los problemas y los **fotogramas a mirar**. Código 0 = todo correcto, código 2 = hay problemas. |

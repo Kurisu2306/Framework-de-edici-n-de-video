@@ -182,6 +182,10 @@ def cmd_comprobar(args, raiz: Path, cfg: Config, marca: Marca) -> int:
         libass = " ass " in r.stdout
     linea(libass, "ffmpeg con libass (subtítulos)" if libass
           else "ffmpeg sin libass: instala una compilación completa de FFmpeg")
+    zscale = tiene_ffmpeg and normalizar.tiene_zscale()
+    linea(zscale, "ffmpeg con zscale (vídeo HDR de móvil a SDR)" if zscale
+          else "ffmpeg sin zscale: los vídeos HDR de móvil pueden verse lavados",
+          critico=False)
     for paquete in PAQUETES:
         try:
             importlib.import_module(paquete)
@@ -256,6 +260,9 @@ def cmd_preparar(args, raiz, cfg: Config, marca) -> int:
         raise ErrorCLI(f"No hay vídeos en {pieza.bruto}.")
     if estado == "sin_guion":
         raise ErrorCLI(f"No hay guion en {pieza.raiz} (guion.txt, .md, .docx o .pdf).")
+    espacio = normalizar.aviso_espacio(pieza)
+    if espacio:
+        print(f"Aviso: {espacio}", flush=True)
     inv = crear_inventario(pieza, cfg)
     inv = sincronizar(normalizar.normalizar(pieza, inv))
     ruta_inv = ruta_escribible(pieza, pieza.trabajo / "inventario.json")

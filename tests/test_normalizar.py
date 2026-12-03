@@ -92,3 +92,89 @@ def test_normalizar_sin_audio_y_vertical(tmp):
     assert any(s["codec_type"] == "audio" for s in info["streams"])
     v = _sonda(cam.normalizado)
     assert v["r_frame_rate"] == "25/1" and v["height"] > v["width"]
+
+
+def test_normalizar_limita_4k_a_1920(tmp, monkeypatch):
+    pieza = crear_pieza(tmp, camaras=("horizontal",), escenas=1, tomas=1)
+    crear_toma(pieza.bruto / "E01_T01_H.mp4", 2560, 1440, 1.0)
+    crear_toma(pieza.bruto / "E02_T01_V.mp4", 1440, 2560, 1.0)
+    presets = []
+    original = ffmpeg.ejecutar
+    monkeypatch.setattr(modulo.ffmpeg, "ejecutar", lambda a, cwd=None: (
+        presets.append(a[a.index("-preset") + 1]), original(a, cwd))[1])
+    res = normalizar(pieza, crear_inventario(pieza, Config(proyectos=tmp)))
+    h = _sonda(res.clips[0].camaras["horizontal"].normalizado)
+    v = _sonda(res.clips[1].camaras["vertical"].normalizado)
+    assert (h["width"], h["height"]) == (1920, 1080)
+    assert (v["width"], v["height"]) == (1080, 1920)
+    assert set(presets) == {"veryfast"}
+
+
+def test_normalizar_no_amplia(tmp):
+    pieza = crear_pieza(tmp, camaras=("horizontal",), escenas=1, tomas=1)
+    res = normalizar(pieza, crear_inventario(pieza, Config(proyectos=tmp)))
+    v = _sonda(res.clips[0].camaras["horizontal"].normalizado)
+    assert (v["width"], v["height"]) == (320, 180)
+
+
+def test_aviso_espacio(tmp, monkeypatch):
+    import collections
+    pieza = crear_pieza(tmp, camaras=("horizontal",), escenas=1, tomas=1)
+    total = sum(p.stat().st_size for p in pieza.bruto.iterdir())
+    Uso = collections.namedtuple("Uso", "total used free")
+    monkeypatch.setattr(modulo.shutil, "disk_usage", lambda p: Uso(0, 0, 3 * total))
+    assert modulo.aviso_espacio(pieza) is None
+    monkeypatch.setattr(modulo.shutil, "disk_usage", lambda p: Uso(0, 0, 3 * total - 1))
+    assert "poco espacio" in modulo.aviso_espacio(pieza)
+
+
+def _hlg(ruta, ancho=320, alto=180):
+    ffmpeg.ejecutar(["-f", "lavfi", "-i", f"testsrc2=size={ancho}x{alto}:rate=30:duration=1",
+                     "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p",
+                     "-color_primaries", "bt2020", "-color_trc", "arib-std-b67",
+                     "-colorspace", "bt2020nc", str(ruta)])
+
+
+def test_hdr_detectado_y_json_compatible(tmp):
+    from estudio.inventario import Inventario
+    pieza = crear_pieza(tmp, camaras=("horizontal",), escenas=1, tomas=1)
+    (pieza.bruto / "E01_T01_H.mp4").unlink()
+    _hlg(pieza.bruto / "E01_T01_H.mp4")
+    inv = crear_inventario(pieza, Config(proyectos=tmp))
+    assert inv.clips[0].camaras["horizontal"].hdr is True
+    ruta = tmp / "inv.json"
+    inv.guardar(ruta)
+    assert Inventario.cargar(ruta) == inv
+    # inventarios antiguos (sin «hdr») siguen cargando
+    import json
+    datos = json.loads(ruta.read_text(encoding="utf-8"))
+    del datos["clips"][0]["camaras"]["horizontal"]["hdr"]
+    ruta.write_text(json.dumps(datos), encoding="utf-8")
+    assert Inventario.cargar(ruta).clips[0].camaras["horizontal"].hdr is False
+    sdr = crear_pieza(tmp / "sdr", camaras=("horizontal",), escenas=1, tomas=1)
+    assert crear_inventario(sdr, Config(proyectos=tmp)).clips[0].camaras["horizontal"].hdr \
+        is False
+
+
+def test_hdr_convertido_a_bt709(tmp):
+    import pytest
+    if not modulo.tiene_zscale():
+        pytest.skip("ffmpeg sin zscale")
+    pieza = crear_pieza(tmp, camaras=("horizontal",), escenas=1, tomas=1)
+    (pieza.bruto / "E01_T01_H.mp4").unlink()
+    _hlg(pieza.bruto / "E01_T01_H.mp4")
+    res = normalizar(pieza, crear_inventario(pieza, Config(proyectos=tmp)))
+    assert not res.avisos
+    for ruta in (res.clips[0].camaras["horizontal"].normalizado,
+                 res.clips[0].camaras["horizontal"].proxy):
+        v = _sonda(ruta)
+        assert v.get("color_transfer") == "bt709" and v.get("color_primaries") == "bt709"
+
+
+def test_hdr_sin_zscale_avisa(tmp, monkeypatch):
+    pieza = crear_pieza(tmp, camaras=("horizontal",), escenas=1, tomas=1)
+    (pieza.bruto / "E01_T01_H.mp4").unlink()
+    _hlg(pieza.bruto / "E01_T01_H.mp4")
+    monkeypatch.setattr(modulo, "tiene_zscale", lambda: False)
+    res = normalizar(pieza, crear_inventario(pieza, Config(proyectos=tmp)))
+    assert any("HDR" in a and "zscale" in a for a in res.avisos)
