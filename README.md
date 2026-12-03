@@ -34,11 +34,11 @@ Todo funciona en vuestro PC. **Los vídeos nunca se suben a internet ni a GitHub
    cd EstudioVideo
    ```
 
-3. Permite ejecutar el instalador en esta ventana y ejecútalo:
+3. Ejecuta el instalador (sirve en PowerShell o en cmd; también con doble clic en
+   `instalar.cmd`):
 
    ```powershell
-   Set-ExecutionPolicy -Scope Process Bypass
-   .\instalar.ps1
+   .\instalar.cmd
    ```
 
    Instala FFmpeg y Python si faltan, los paquetes necesarios y el modelo de
@@ -169,15 +169,14 @@ Cuando el equipo publique mejoras del estudio, en PowerShell, en la carpeta del 
 
 ```powershell
 git pull
-Set-ExecutionPolicy -Scope Process Bypass
-.\instalar.ps1
+.\instalar.cmd
 ```
 
 Tus piezas (`Proyectos\`) y los archivos de `Marca\` no se tocan. Si el PC tiene GPU
 NVIDIA, el instalador guarda su ajuste en `config.json` como cambio local; si `git pull`
 se queja de `config.json`, ejecuta antes
 `git update-index --no-skip-worktree config.json` y `git checkout config.json`, haz
-`git pull` y vuelve a ejecutar `.\instalar.ps1` (lo ajusta de nuevo).
+`git pull` y vuelve a ejecutar `.\instalar.cmd` (lo ajusta de nuevo).
 
 ## 10. Limitaciones
 
@@ -193,15 +192,15 @@ se queja de `config.json`, ejecuta antes
 
 ## 11. Problemas frecuentes
 
-- **"No está instalado el entorno"** o falta FFmpeg/Whisper → en PowerShell, en la
-  carpeta del estudio: `Set-ExecutionPolicy -Scope Process Bypass` y `.\instalar.ps1`.
+- **"No está instalado el entorno"** o falta FFmpeg/Whisper → en la carpeta del
+  estudio, ejecuta `.\instalar.cmd`.
 - **Faltan las cortinillas / el logo** → copia los archivos en `Marca\` con esos
   nombres exactos y ejecuta `.\comprobar.ps1`.
 - **"Queda poco espacio en el disco"** → el estudio necesita unas 3 veces el tamaño del
   material en bruto libre (copias de trabajo y renders). Libera espacio o borra la
   carpeta `_trabajo\` de piezas ya entregadas (se puede regenerar).
 - **Vídeos de iPhone con colores lavados** → son vídeos HDR; `.\comprobar.ps1` indica si
-  tu FFmpeg puede convertirlos (zscale). Si no, vuelve a ejecutar `.\instalar.ps1`.
+  tu FFmpeg puede convertirlos (zscale). Si no, vuelve a ejecutar `.\instalar.cmd`.
 - **Un vídeo no se usa** → revisa que su nombre tenga escena y toma; el `INFORME.md`
   lista los archivos que no se pudieron clasificar.
 - **Comandos útiles** (PowerShell, en la carpeta del estudio):

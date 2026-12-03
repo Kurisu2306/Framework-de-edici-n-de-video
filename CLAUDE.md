@@ -66,8 +66,8 @@ o acentos: `./estudio preparar "Anuncio verano ñ"`).
 
 Si `comprobar` falla, falta el modelo de Whisper o el comando `./estudio` no arranca
 ("No está instalado el entorno"), **no improvises instalaciones**: dile al equipo que
-abra PowerShell en la carpeta del estudio y ejecute
-`Set-ExecutionPolicy -Scope Process Bypass` y después `.\instalar.ps1`. Si lo que falta
+ejecute `instalar.cmd` en la carpeta del estudio (doble clic, o
+`.\instalar.cmd` en PowerShell o cmd). Si lo que falta
 son archivos de `Marca/`, diles exactamente cuáles (ver `Marca/README.md`).
 
 ## Qué skill usar

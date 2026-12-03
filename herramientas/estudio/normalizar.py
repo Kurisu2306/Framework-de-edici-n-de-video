@@ -129,7 +129,7 @@ def normalizar(pieza: Pieza, inv: Inventario) -> Inventario:
                 res.avisos.append(
                     f"{cam.ruta.name}: está grabado en HDR y este FFmpeg no tiene «zscale» "
                     f"para convertirlo a SDR; los colores pueden verse lavados. Instala una "
-                    f"compilación completa de FFmpeg (instalar.ps1) y vuelve a «preparar».")
+                    f"compilación completa de FFmpeg (instalar.cmd) y vuelve a «preparar».")
             if not _vigente(norm, cam.ruta):
                 _generar(pieza, cam, norm, fps, _filtro_normalizado(cam),
                          CRF_NORMALIZADO, PRESET_NORMALIZADO, tonemap)

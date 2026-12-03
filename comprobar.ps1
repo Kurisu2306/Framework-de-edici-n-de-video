@@ -6,7 +6,7 @@ $raiz = $PSScriptRoot
 $python = Join-Path $raiz ".venv\Scripts\python.exe"
 if (-not (Test-Path $python)) {
     Write-Host "No está instalado el entorno de Python del estudio." -ForegroundColor Red
-    Write-Host "Ejecuta primero:  Set-ExecutionPolicy -Scope Process Bypass  y después  .\instalar.ps1"
+    Write-Host "Ejecuta primero:  instalar.cmd"
     exit 1
 }
 
