@@ -127,7 +127,8 @@ ejemplo: `entregables: 9x16, 4x5 | completa, 30s, 15s` (formatos | versiones).
 
 En el panel de Claude Code escribe:
 
-- **"edita todo"** → edita todas las piezas pendientes, una tras otra.
+- **"edita todo"** → edita todas las piezas pendientes (y retoma las que quedaron a
+  medias), una tras otra.
 - **"edita 2026-12-anuncio-verano"** → solo esa pieza.
 
 Claude trabaja solo; según la cantidad de material puede tardar de unos minutos a más
@@ -204,5 +205,6 @@ se queja de `config.json`, ejecuta antes
 - **Un vídeo no se usa** → revisa que su nombre tenga escena y toma; el `INFORME.md`
   lista los archivos que no se pudieron clasificar.
 - **Comandos útiles** (PowerShell, en la carpeta del estudio):
-  - `.\estudio.cmd estado` → lista las piezas y su estado.
+  - `.\estudio.cmd estado` → lista las piezas y su estado (`pendiente`, `en_curso` = a
+    medias, `hecha`, `revisar` = necesita una persona, `sin_material`, `sin_guion`).
   - `.\estudio.cmd comprobar` → comprueba la instalación y la marca.

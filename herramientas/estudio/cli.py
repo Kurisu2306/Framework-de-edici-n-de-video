@@ -19,7 +19,7 @@ from . import analisis, ffmpeg, montaje as mt, normalizar, render, revision
 from .config import Config, Marca, cargar_config, cargar_marca
 from .exportar import exportar
 from .guion import procesar_guion
-from .inventario import Inventario, crear_inventario, estado_pieza
+from .inventario import MARCA_APROBADO, Inventario, crear_inventario, estado_pieza
 from .rutas import Pieza, RutaProtegida, ruta_escribible
 from .sincronizar import sincronizar
 
@@ -121,6 +121,25 @@ def leer_entregables(pieza: Pieza) -> tuple[list[str] | None, list[str] | None]:
             raise ValueError(f"notas.txt: versión desconocida «{v}» "
                              f"(usa completa, 30s, 15s…).")
     return formatos, versiones
+
+
+def aviso_versiones(pieza: Pieza, cfg: Config, montaje: mt.Montaje) -> str | None:
+    """Aviso si las versiones del montaje no son las pedidas (notas.txt manda sobre
+    config.json). No es un error: el montaje puede tener sus motivos."""
+    _, versiones = leer_entregables(pieza)
+    origen = "notas.txt" if versiones else "config.json"
+    pedidas = versiones or cfg.versiones
+    faltan = [v for v in pedidas if v not in montaje.versiones]
+    sobran = [v for v in montaje.versiones if v not in pedidas]
+    if not faltan and not sobran:
+        return None
+    partes = []
+    if faltan:
+        partes.append(f"faltan {', '.join(faltan)}")
+    if sobran:
+        partes.append(f"sobran {', '.join(sobran)}")
+    return (f"{origen} pide las versiones {', '.join(pedidas)} y montaje.json tiene "
+            f"{', '.join(montaje.versiones)} ({'; '.join(partes)}).")
 
 
 def duracion_cortinilla(marca: Marca) -> float:
@@ -304,6 +323,9 @@ def cmd_validar(args, raiz, cfg: Config, marca: Marca) -> int:
         return 1
     _, montaje, cort = res
     print("Montaje válido")
+    aviso = aviso_versiones(pieza, cfg, montaje)
+    if aviso:
+        print(f"Aviso: {aviso}")
     for nombre, v in montaje.versiones.items():
         total = mt.duracion(v) + cort
         print(f"  {nombre}: {total:.2f} s con cortinilla (límite {mt.limite_version(nombre):g} s)")
@@ -318,9 +340,13 @@ def cmd_render(args, raiz, cfg: Config, marca: Marca) -> int:
     if res is None:
         return 1
     inv, montaje, _ = res
-    for v in versiones or []:
-        if v not in montaje.versiones:
-            print(f"Aviso: notas.txt pide la versión «{v}», pero no está en montaje.json.")
+    aviso = aviso_versiones(pieza, cfg, montaje)
+    if aviso:
+        print(f"Aviso: {aviso}")
+    # Un render nuevo deja sin valor la revisión anterior (y la aprobación).
+    revision_previa = pieza.trabajo / "revision.json"
+    if revision_previa.exists():
+        ruta_escribible(pieza, revision_previa).unlink()
     escritos = render.render_todo(pieza, inv, montaje, cfg, marca, pieza.entregables,
                                   formatos=formatos or cfg.formatos)
     escritos += exportar(pieza, inv, montaje, normalizar.fps_salida(inv))
@@ -387,6 +413,18 @@ def cmd_cerrar(args, raiz, cfg: Config, marca) -> int:
         revision.mover_a_revisar(pieza)
         print(f"Entregables movidos a {pieza.revisar} para revisión humana.")
     else:
+        ruta = pieza.trabajo / "revision.json"
+        try:
+            aprobada = json.loads(ruta.read_text(encoding="utf-8")).get("ok") is True
+        except (OSError, ValueError, AttributeError):
+            aprobada = False
+        if not aprobada or not any(pieza.entregables.glob("*.mp4")):
+            raise ErrorCLI("No se puede cerrar con --ok: no hay una revisión aprobada de los "
+                           "entregables actuales. Ejecuta «render» y «revisar» hasta que dé "
+                           "código 0 (o cierra con --revisar).")
+        marca_ok = ruta_escribible(pieza, pieza.entregables / MARCA_APROBADO)
+        marca_ok.write_text("Aprobada con «cerrar --ok» tras una revisión correcta.\n",
+                            encoding="utf-8")
         print(f"Pieza cerrada: {pieza.entregables}")
     print(f"Estado: {estado_pieza(pieza)}")
     return 0
@@ -457,4 +495,15 @@ def main(argv: list[str] | None = None) -> int:
     except (ErrorCLI, mt.MontajeInvalido, ValueError, FileNotFoundError, RuntimeError,
             RutaProtegida, ffmpeg.ErrorFFmpeg) as e:
         print(f"Error: {e}")
+        return 1
+    except OSError as e:
+        # Windows: el archivo está abierto en otro programa (reproductor, Explorador…).
+        ruta = e.filename or "un archivo de la pieza"
+        if e.filename2:
+            ruta = f"{e.filename} → {e.filename2}"
+        print(f"Error: No se pudo escribir o mover {ruta}: ¿está abierto en otro programa? "
+              f"Ciérralo y repite. ({e.strerror or e})")
+        return 1
+    except KeyError as e:
+        print(f"Error: {e.args[0] if e.args else e}")
         return 1

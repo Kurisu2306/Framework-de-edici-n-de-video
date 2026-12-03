@@ -108,6 +108,8 @@ def test_estado_pieza(tmp):
     pieza.entregables.mkdir()
     assert estado_pieza(pieza) == "pendiente"
     (pieza.entregables / "completa_9x16.mp4").write_bytes(b"x")
+    assert estado_pieza(pieza) == "en_curso"      # renderizada, sin aprobar
+    (pieza.entregables / ".aprobado").write_text("ok", encoding="utf-8")
     assert estado_pieza(pieza) == "hecha"
     pieza.revisar.mkdir()
     assert estado_pieza(pieza) == "revisar"

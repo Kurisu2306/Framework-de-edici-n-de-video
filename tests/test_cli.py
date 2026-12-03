@@ -137,9 +137,16 @@ def test_flujo_completo(tmp, monkeypatch, capsys):
     assert len(proyectos_ed) == 8
     assert (ent / "completa.srt").is_file() and (ent / "30s.srt").is_file()
 
+    assert cli.main(["estado"]) == 0
+    assert "Pieza: en_curso" in capsys.readouterr().out
+    # sin revisión aprobada no se puede cerrar como buena
+    assert cli.main(["cerrar", "Pieza", "--ok"]) == 1
+    assert "revisar" in capsys.readouterr().out
+    assert not (ent / ".aprobado").exists()
+
     assert cli.main([*tf, "revisar", "Pieza"]) == 0, capsys.readouterr().out
     out = capsys.readouterr().out
-    assert "Iteración 1 de 3" in out and ".jpg" in out
+    assert "Iteración 1 de 3" in out and "hoja_1.jpg" in out
 
     assert cli.main(["cerrar", "Pieza", "--ok"]) == 0
     capsys.readouterr()
@@ -179,3 +186,55 @@ def test_revisar_sin_entregables_no_gasta_iteracion(tmp, monkeypatch, capsys):
     assert "No hay entregables" in capsys.readouterr().out
     assert not (pieza.trabajo / "iteraciones.txt").exists()
     assert not (pieza.trabajo / "revision.json").exists()
+
+
+def test_cerrar_ok_exige_revision_aprobada(tmp, monkeypatch, capsys):
+    proyectos = _repo(tmp, monkeypatch)
+    pieza = crear_pieza(proyectos, escenas=1, tomas=1)
+    pieza.entregables.mkdir()
+    (pieza.entregables / "completa_9x16.mp4").write_bytes(b"x")
+    assert cli.main(["cerrar", "Pieza", "--ok"]) == 1
+    assert "Error:" in capsys.readouterr().out
+    pieza.trabajo.mkdir()
+    revision = pieza.trabajo / "revision.json"
+    revision.write_text(json.dumps({"ok": False, "entregables": {}}), encoding="utf-8")
+    assert cli.main(["cerrar", "Pieza", "--ok"]) == 1
+    revision.write_text("{roto", encoding="utf-8")
+    assert cli.main(["cerrar", "Pieza", "--ok"]) == 1
+    revision.write_text(json.dumps({"ok": True, "entregables": {}}), encoding="utf-8")
+    assert cli.main(["cerrar", "Pieza", "--ok"]) == 0
+    assert "Estado: hecha" in capsys.readouterr().out
+    assert (pieza.entregables / ".aprobado").is_file()
+
+
+@pytest.mark.parametrize("error,frag", [
+    (PermissionError(13, "Permission denied", "C:/P/entregables/completa_9x16.mp4"),
+     "No se pudo escribir o mover C:/P/entregables/completa_9x16.mp4"),
+    (OSError(16, "Device or resource busy", "x.mp4"), "¿está abierto en otro programa?"),
+    (KeyError("Falta el análisis de 'E01_T01'."), "Error: Falta el análisis de 'E01_T01'."),
+])
+def test_errores_de_archivo_en_espanol(tmp, monkeypatch, capsys, error, frag):
+    _repo(tmp, monkeypatch)
+
+    def falla(*a):
+        raise error
+    monkeypatch.setattr(cli, "cmd_estado", falla)
+    assert cli.main(["estado"]) == 1
+    out = capsys.readouterr().out
+    assert frag in out and "Traceback" not in out
+
+
+def test_aviso_versiones(tmp):
+    from estudio.config import Config
+    from estudio.montaje import Montaje, VersionMontaje
+    pieza = Pieza(tmp / "P")
+    pieza.raiz.mkdir()
+    cfg = Config(proyectos=tmp)
+    m = Montaje(versiones={"completa": VersionMontaje(), "30s": VersionMontaje()})
+    assert cli.aviso_versiones(pieza, cfg, m) is None
+    m15 = Montaje(versiones={"completa": VersionMontaje()})
+    aviso = cli.aviso_versiones(pieza, cfg, m15)
+    assert "30s" in aviso and "config.json" in aviso
+    pieza.notas.write_text("entregables: 9x16 | completa\n", encoding="utf-8")
+    assert cli.aviso_versiones(pieza, cfg, m15) is None
+    assert "notas.txt" in cli.aviso_versiones(pieza, cfg, m)

@@ -11,10 +11,12 @@ description: Edita todas las piezas pendientes de Proyectos/ una tras otra, cada
    si son archivos de `Marca/` → cuáles (ver `Marca/README.md`).
 2. **Listar**: `./estudio estado`. Cada pieza aparece con su estado:
    - `pendiente` → se edita.
+   - `en_curso` → quedó a medias (hay entregables pero nunca se cerró con `--ok`; la
+     sesión se cortó o la revisión no se aprobó). Retómala con editar-pieza desde el
+     paso 6 (revisar subtítulos, `render` si hace falta y `revisar`), sin `reeditar`.
    - `hecha` / `revisar` → no se toca (solo se re-edita si lo piden). **Excepción**: si
-     no tiene `INFORME.md`, quedó a medias (la sesión se cortó). Si está `hecha`,
-     retómala con editar-pieza desde el paso 6 (revisar subtítulos y `revisar`), sin
-     `reeditar`; si está en `revisar`, solo falta escribir su `INFORME.md`.
+     no tiene `INFORME.md`, la sesión se cortó justo después de `cerrar`: solo falta
+     escribir su `INFORME.md`.
    - `sin_material` / `sin_guion` → no se puede editar; se menciona en el resumen con
      lo que falta (vídeos en `bruto/` o `guion.txt`/`.docx`/`.pdf`).
 3. **Un subagente por pieza, estrictamente de uno en uno.** Para cada pieza a editar,

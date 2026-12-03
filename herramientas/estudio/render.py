@@ -13,7 +13,7 @@ from pathlib import Path
 from . import ffmpeg
 from .analisis import Palabra, cargar_analisis
 from .config import Config, Marca
-from .inventario import Camara, Clip, Inventario
+from .inventario import MARCA_APROBADO, Camara, Clip, Inventario
 from .montaje import Montaje, VersionMontaje
 from .normalizar import fps_salida
 from .render_audio import (FORMATO_AUDIO, corregir_sonoridad, filtro_loudnorm,
@@ -35,7 +35,7 @@ POSICIONES_LOGO = {
 _RE_MP4 = re.compile(r"^(?P<v>.+)_(?P<f>" + "|".join(map(re.escape, FORMATOS)) + r")\.mp4$")
 _RE_PROYECTO = re.compile(r"^(?P<v>.+)_(?:premiere|resolve)_(?:vertical|horizontal)"
                           r"\.(?:xml|fcpxml)$")
-MARCA_APROBADO = ".aprobado"
+
 CODEC_VIDEO = ["-c:v", "libx264", "-crf", "18", "-preset", "medium", "-pix_fmt", "yuv420p"]
 CODEC_INTERMEDIO = ["-c:v", "libx264", "-crf", "14", "-preset", "veryfast",
                     "-pix_fmt", "yuv420p"]

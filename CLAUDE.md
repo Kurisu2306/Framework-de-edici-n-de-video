@@ -55,13 +55,13 @@ o acentos: `./estudio preparar "Anuncio verano ñ"`).
 | Comando | Qué hace |
 |---|---|
 | `./estudio comprobar` | Comprueba FFmpeg, paquetes, modelo Whisper, GPU y `Marca/`. Código 1 si falta algo crítico. |
-| `./estudio estado` | Lista las piezas: `pendiente`, `hecha`, `revisar`, `sin_material`, `sin_guion`. |
+| `./estudio estado` | Lista las piezas: `pendiente` (sin entregables), `en_curso` (hay entregables pero no se cerró con `--ok`: sesión cortada o sin aprobar), `hecha` (cerrada con `--ok`), `revisar`, `sin_material`, `sin_guion`. |
 | `./estudio nueva-pieza <nombre>` | Crea la carpeta de una pieza con plantillas de guion y notas. |
 | `./estudio preparar <pieza>` | Inventario, normalización (vídeo 4K reducido a 1920 px y HDR de móvil convertido a SDR), sincronía de cámaras, guion y análisis (transcripción por palabra, silencios, planos, fotogramas). Reanudable: no repite lo ya hecho. Avisa si queda poco espacio en disco. |
-| `./estudio validar <pieza>` | Valida `_trabajo/montaje.json`, ajusta los bordes fuera de las palabras y muestra la duración de cada versión. Imprime **"Montaje válido"** o la lista de errores (código 1). |
+| `./estudio validar <pieza>` | Valida `_trabajo/montaje.json`, ajusta los bordes fuera de las palabras y muestra la duración de cada versión. Imprime **"Montaje válido"** o la lista de errores (código 1). Avisa (sin fallar) si las versiones no son las que piden `notas.txt` o `config.json`. |
 | `./estudio render <pieza>` | Renderiza todos los entregables + `.srt` + proyectos de Premiere/Resolve en `entregables/` (y retira los de versiones o formatos que ya no se piden). El audio de diálogo sale siempre de la cámara de referencia, igual en todos los formatos. |
 | `./estudio revisar <pieza>` | Control de calidad: resolución, duración, sonoridad, texto frente al guion, silencios. Imprime **"Iteración n de 3"**, los problemas y las **hojas de contacto a mirar** (una imagen por entregable con miniaturas rotuladas con su segundo). Código 0 = todo correcto, código 2 = hay problemas. |
-| `./estudio cerrar <pieza> --ok` / `--revisar` | Cierra la pieza; `--revisar` mueve los entregables a `entregables/REVISAR/` para revisión humana. |
+| `./estudio cerrar <pieza> --ok` / `--revisar` | Cierra la pieza. `--ok` solo funciona si el último `revisar` (tras el último `render`) dio código 0; marca la pieza como `hecha`. `--revisar` mueve los entregables a `entregables/REVISAR/` para revisión humana. |
 | `./estudio reeditar <pieza>` | Guarda los entregables actuales en `entregables_vN/` y borra montaje, subtítulos y revisión (conserva el análisis). |
 
 Si `comprobar` falla, falta el modelo de Whisper o el comando `./estudio` no arranca
@@ -140,6 +140,7 @@ son archivos de `Marca/`, diles exactamente cuáles (ver `Marca/README.md`).
 
 ## Re-ediciones y piezas en `revisar`
 
+- Una pieza en estado `en_curso` quedó a medias: se retoma (ver editar-todo).
 - Una pieza en estado `revisar` o `hecha` no se reprocesa sola. Solo cuando el equipo lo
   pide ("reedita <pieza>", con sus comentarios): `./estudio reeditar <pieza>` y repetir
   el flujo teniendo en cuenta lo que piden y el `INFORME.md` anterior.

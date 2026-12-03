@@ -13,6 +13,7 @@ from .rutas import Pieza
 
 EXT_VIDEO = (".mp4", ".mov", ".m4v", ".mkv", ".mts", ".avi")
 EXT_AUDIO = (".wav", ".mp3", ".m4a", ".aac", ".flac")
+MARCA_APROBADO = ".aprobado"  # en entregables/: la pieza se cerró con «cerrar --ok»
 # Funciones de transferencia HDR: HLG (iPhone, la mayoría de móviles) y PQ (HDR10/Dolby).
 TRANSFERENCIAS_HDR = ("arib-std-b67", "smpte2084")
 
@@ -202,5 +203,8 @@ def estado_pieza(pieza: Pieza) -> str:
     if pieza.entregables.is_dir() and any(
             p.is_file() and p.suffix.lower() == ".mp4"
             for p in pieza.entregables.iterdir()):
-        return "hecha"
+        # Solo «cerrar --ok» (tras una revisión aprobada) deja la marca .aprobado.
+        if (pieza.entregables / MARCA_APROBADO).is_file():
+            return "hecha"
+        return "en_curso"
     return "pendiente"

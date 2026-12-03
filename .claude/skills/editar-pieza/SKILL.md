@@ -148,7 +148,9 @@ corte, un subtítulo o la cortinilla).
 
 ## 8. Cerrar
 
-- `./estudio cerrar "<pieza>" --ok`: todo correcto y revisado por ti.
+- `./estudio cerrar "<pieza>" --ok`: todo correcto y revisado por ti. Solo funciona si
+  el último `revisar` (posterior al último `render`) dio código 0; si no, la CLI da
+  error y la pieza sigue `en_curso`.
 - `./estudio cerrar "<pieza>" --revisar`: mueve los entregables a `entregables/REVISAR/`
   para que una persona los mire. Explica el motivo en el informe.
 
