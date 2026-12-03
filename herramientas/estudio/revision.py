@@ -11,6 +11,7 @@ from pathlib import Path
 from . import ffmpeg
 from .montaje import VersionMontaje, limite_version
 from .render import FORMATOS, frames_cortes
+from .render_audio import medir_ebur128
 from .rutas import Pieza, ruta_escribible
 from .subtitulos import agrupar, cargar_subtitulos
 
@@ -40,12 +41,7 @@ def similitud_guion(texto_final: str, texto_guion: str) -> float | None:
 
 
 def _medir_audio(ruta: Path) -> tuple[float | None, float | None]:
-    r = ffmpeg.ejecutar(["-i", ruta, "-vn", "-af", "ebur128=peak=true", "-f", "null", "-"])
-    resumen = r.stderr.rsplit("Summary:", 1)[-1]
-    i = re.search(r"\bI:\s*(-?[\d.]+|-inf)\s*LUFS", resumen)
-    p = re.search(r"Peak:\s*(-?[\d.]+|-inf)\s*dBFS", resumen)
-    num = lambda m: float(m.group(1)) if m and m.group(1) != "-inf" else None  # noqa: E731
-    return num(i), num(p)
+    return medir_ebur128(ruta)
 
 
 def _silencios_largos(ruta: Path, limite: float) -> list[float]:

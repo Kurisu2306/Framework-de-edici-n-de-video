@@ -229,7 +229,13 @@ def cmd_estado(args, raiz, cfg: Config, marca) -> int:
 
 
 def cmd_nueva_pieza(args, raiz, cfg: Config, marca) -> int:
-    destino = cfg.proyectos / args.nombre
+    nombre = args.nombre.strip()
+    if (not nombre or nombre in (".", "..") or ".." in nombre
+            or any(c in nombre for c in '<>:"/\\|?*') or nombre.endswith((".", " "))):
+        print(f"Nombre de pieza no válido: «{args.nombre}». No uses separadores de ruta, "
+              f"«..» ni los caracteres < > : \" / \\ | ? *.")
+        return 1
+    destino = cfg.proyectos / nombre
     if destino.exists():
         print(f"La pieza ya existe: {destino}")
         return 1
@@ -318,6 +324,18 @@ def cmd_render(args, raiz, cfg: Config, marca: Marca) -> int:
     return 0
 
 
+def _entregables_revisables(pieza: Pieza, montaje: mt.Montaje) -> list[Path]:
+    """Los mismos <version>_<formato>.mp4 que revisa revision.revisar_todo."""
+    if not pieza.entregables.is_dir():
+        return []
+    out = []
+    for mp4 in sorted(pieza.entregables.glob("*.mp4")):
+        nombre, _, formato = mp4.stem.rpartition("_")
+        if nombre in montaje.versiones and formato in render.FORMATOS:
+            out.append(mp4)
+    return out
+
+
 def cmd_revisar(args, raiz, cfg: Config, marca: Marca) -> int:
     pieza = _resolver_pieza(args.pieza, cfg)
     ruta_guion = pieza.trabajo / "guion.json"
@@ -326,13 +344,14 @@ def cmd_revisar(args, raiz, cfg: Config, marca: Marca) -> int:
     datos = json.loads(ruta_guion.read_text(encoding="utf-8"))
     texto_guion = "\n".join(e.get("texto", "") for e in datos.get("escenas", []))
     montaje = mt.cargar_montaje(pieza)
+    if not _entregables_revisables(pieza, montaje):
+        # No se gasta una iteración si no hay nada renderizado.
+        print(f"No hay entregables que revisar en {pieza.entregables}. Ejecuta «render».")
+        return 2
     informe = revision.revisar_todo(pieza, montaje, _transcriptor(args, cfg), texto_guion,
                                     duracion_cortinilla(marca))
     n = revision.contar_iteracion(pieza)
     print(f"Iteración {n} de {MAX_ITERACIONES}")
-    if not informe["entregables"]:
-        print(f"No hay entregables que revisar en {pieza.entregables}. Ejecuta «render».")
-        return 2
     for nombre, r in informe["entregables"].items():
         if r["ok"]:
             print(f"✔ {nombre}: OK")

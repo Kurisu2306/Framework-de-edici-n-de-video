@@ -15,7 +15,8 @@ from .config import Config, Marca
 from .inventario import Camara, Clip, Inventario
 from .montaje import Montaje, VersionMontaje
 from .normalizar import fps_salida
-from .render_audio import FORMATO_AUDIO, filtro_loudnorm, medir_loudness, mezclar
+from .render_audio import (FORMATO_AUDIO, corregir_sonoridad, filtro_loudnorm,
+                           medir_loudness, mezclar)
 from .rutas import Pieza, ruta_escribible
 from .subtitulos import (agrupar, cargar_subtitulos, escribir_ass, escribir_srt,
                          generar_subtitulos)
@@ -233,6 +234,10 @@ def render_entregable(pieza: Pieza, inv: Inventario, montaje: Montaje, nombre_ve
                          "-c:v", "copy", "-af", filtro_loudnorm(medida),
                          "-c:a", "aac", "-b:a", "192k", "-ar", "48000",
                          "-movflags", "+faststart", parcial], cwd=trabajo)
+        # loudnorm y ebur128 (la revisión) discrepan en material corto: se mide la
+        # salida como la revisión y se corrige solo el audio si se desvía.
+        corregir_sonoridad(parcial, ruta_escribible(
+            pieza, destino.with_name(destino.stem + ".sonoridad.mp4")))
         parcial.replace(destino)
     finally:
         parcial.unlink(missing_ok=True)

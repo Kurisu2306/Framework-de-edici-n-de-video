@@ -266,3 +266,35 @@ def test_render_regenera_subtitulos_si_montaje_cambia(base):
     finally:
         (pieza.trabajo / "montaje.json").unlink(missing_ok=True)
         shutil.rmtree(analisis, ignore_errors=True)
+
+
+def test_render_sonoridad_corregida_como_revision(base, tmp):
+    """Cortes de 2.5 s: loudnorm sola quedaba en -15.2 LUFS medido con ebur128."""
+    from estudio.revision import _medir_audio
+    v = VersionMontaje(cortes=[Corte("E01_T01", 0.0, 2.5), Corte("E02_T01", 0.0, 2.5)])
+    pieza = base["pieza"]
+    salida = render_entregable(pieza, base["inv"], Montaje(versiones={"completa": v}),
+                               "completa", "4x5", base["marca"], fps_salida(base["inv"]),
+                               pieza.entregables / "sonoridad_4x5.mp4")
+    integrado, pico = _medir_audio(salida)
+    assert integrado == pytest.approx(-14.0, abs=0.5)
+    assert pico <= -1.0
+    assert not list(pieza.entregables.glob("*.parcial*")) and not list(
+        pieza.entregables.glob("*.sonoridad*"))
+
+
+def test_corregir_sonoridad_con_limitador(tmp):
+    """Material muy picudo y bajo (-17 LUFS, pico -0,4): ganancia + limitador → -14/-1."""
+    from estudio.render_audio import corregir_sonoridad, medir_ebur128
+    ruta = tmp / "picudo.mp4"
+    ejecutar(["-f", "lavfi", "-i", "color=c=black:s=64x64:r=25:d=6", "-f", "lavfi", "-i",
+              "aevalsrc='0.9*sin(2*PI*440*t)*lt(mod(t,1),0.05)+0.08*sin(2*PI*220*t)'"
+              ":s=48000:d=6", "-c:v", "libx264", "-c:a", "aac", "-b:a", "192k",
+              "-shortest", str(ruta)])
+    i0, p0 = medir_ebur128(ruta)
+    assert i0 < -16 and p0 > -1.0
+    i, pico = corregir_sonoridad(ruta, tmp / "temporal.mp4")
+    assert i == pytest.approx(-14.0, abs=0.5) and pico <= -1.0
+    assert (i, pico) == medir_ebur128(ruta)
+    assert not (tmp / "temporal.mp4").exists()
+    assert any(s["codec_type"] == "video" for s in sondear(ruta)["streams"])

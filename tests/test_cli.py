@@ -121,8 +121,8 @@ def test_flujo_completo(tmp, monkeypatch, capsys):
     assert "montaje.json" in capsys.readouterr().out
 
     montaje = {"version": 1, "versiones": {
-        "completa": {"cortes": [{"clip": "E01_T01", "entrada": 0.0, "salida": 2.0},
-                                {"clip": "E02_T01", "entrada": 0.0, "salida": 2.0}]},
+        "completa": {"cortes": [{"clip": "E01_T01", "entrada": 0.0, "salida": 2.5},
+                                {"clip": "E02_T01", "entrada": 0.0, "salida": 2.5}]},
         "30s": {"cortes": [{"clip": "E01_T01", "entrada": 0.0, "salida": 1.6},
                            {"clip": "E02_T01", "entrada": 0.0, "salida": 1.6}]}}}
     (pieza.trabajo / "montaje.json").write_text(json.dumps(montaje), encoding="utf-8")
@@ -153,3 +153,29 @@ def test_flujo_completo(tmp, monkeypatch, capsys):
     assert not list(pieza.trabajo.glob("subtitulos_*.json"))
     assert (pieza.trabajo / "analisis" / "E01_T01.json").is_file()
     assert (pieza.bruto / "E01_T01_H.mp4").is_file()
+
+
+@pytest.mark.parametrize("nombre", ["../fuera", "a/b", "a\\b", "C:pieza", "que?", "x*",
+                                    "..", "<p>", 'co"mi', "tu|bo", ""])
+def test_nueva_pieza_nombre_invalido(tmp, monkeypatch, capsys, nombre):
+    proyectos = _repo(tmp, monkeypatch)
+    assert cli.main(["nueva-pieza", nombre]) == 1
+    assert "no válido" in capsys.readouterr().out
+    assert list(proyectos.iterdir()) == []
+    assert not (tmp / "fuera").exists()
+
+
+def test_revisar_sin_entregables_no_gasta_iteracion(tmp, monkeypatch, capsys):
+    proyectos = _repo(tmp, monkeypatch)
+    pieza = Pieza(proyectos / "P")
+    pieza.trabajo.mkdir(parents=True)
+    (pieza.trabajo / "guion.json").write_text(
+        json.dumps({"archivo": "guion.txt", "escenas": [{"numero": "1", "titulo": "",
+                                                          "texto": "Hola"}]}),
+        encoding="utf-8")
+    (pieza.trabajo / "montaje.json").write_text(json.dumps({"versiones": {"completa": {
+        "cortes": [{"clip": "E01_T01", "entrada": 0, "salida": 1}]}}}), encoding="utf-8")
+    assert cli.main(["revisar", "P"]) == 2
+    assert "No hay entregables" in capsys.readouterr().out
+    assert not (pieza.trabajo / "iteraciones.txt").exists()
+    assert not (pieza.trabajo / "revision.json").exists()
