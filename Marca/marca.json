@@ -1,0 +1,29 @@
+{
+  "logo": "logo.png",
+  "cortinillas": {
+    "vertical": "cortinilla_vertical.mp4",
+    "horizontal": "cortinilla_horizontal.mp4"
+  },
+  "fuente_nombre": "DejaVu Sans",
+  "color_texto": "#FFFFFF",
+  "color_resaltado": "#FFD400",
+  "color_borde": "#000000",
+  "tamano_relativo": 0.055,
+  "logo_posicion": "arriba_derecha",
+  "logo_ancho_relativo": 0.14,
+  "logo_margen_relativo": 0.04,
+  "zonas_seguras": {
+    "9x16": {
+      "abajo": 0.25,
+      "arriba": 0.1
+    },
+    "4x5": {
+      "abajo": 0.15,
+      "arriba": 0.08
+    },
+    "16x9": {
+      "abajo": 0.1,
+      "arriba": 0.06
+    }
+  }
+}

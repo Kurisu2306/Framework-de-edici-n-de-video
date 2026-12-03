@@ -1,0 +1,20 @@
+{
+  "proyectos": "Proyectos",
+  "formatos": [
+    "9x16",
+    "4x5",
+    "16x9"
+  ],
+  "versiones": [
+    "completa",
+    "30s"
+  ],
+  "whisper": {
+    "modelo": "small",
+    "dispositivo": "cpu"
+  },
+  "patrones_nombre": [
+    "(?i)(?:^|[^a-z])(?:e|esc|escena|s|sc)[ _-]?(?P<escena>\\d+)[^0-9]*?(?:t|tk|toma|take)[ _-]?(?P<toma>\\d+)",
+    "(?P<escena>\\d+)[ _.-](?P<toma>\\d+)"
+  ]
+}

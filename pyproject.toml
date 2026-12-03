@@ -26,3 +26,6 @@ where = ["herramientas"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+filterwarnings = [
+    "ignore:Testing an element's truth value:DeprecationWarning:.*fcpx_xml",
+]
