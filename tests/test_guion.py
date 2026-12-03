@@ -174,3 +174,20 @@ def test_buscar_guion(tmp, nombres, esperado, aviso):
                 .replace("ó", "o"):
             with pytest.raises(RutaProtegida):
                 ruta_escribible(pieza, pieza.raiz / n)
+
+
+def test_buscar_guion_ignora_plantilla(tmp):
+    from estudio.cli import PLANTILLA_GUION
+    from estudio.rutas import MARCA_PLANTILLA, buscar_guion
+    assert MARCA_PLANTILLA in PLANTILLA_GUION
+    raiz = tmp / "P"
+    raiz.mkdir()
+    (raiz / "guion.txt").write_text(PLANTILLA_GUION, encoding="utf-8")
+    ruta, msg = buscar_guion(raiz)
+    assert ruta is None and "plantilla" in msg and Pieza(raiz).guion() is None
+    (raiz / "Guión anuncio.docx").write_bytes(b"x")
+    ruta, msg = buscar_guion(raiz)
+    assert ruta.name == "Guión anuncio.docx" and "guion.txt" in msg
+    (raiz / "guion.txt").write_text("ESCENA 1\nHola de verdad", encoding="utf-8")
+    ruta, msg = buscar_guion(raiz)
+    assert ruta.name == "guion.txt" and msg is None

@@ -338,7 +338,8 @@ def test_posicion_logo_respeta_zonas_seguras():
     # 9x16: la barra superior de TikTok/Reels ocupa el 10 % (192 px) > margen (43 px)
     assert posicion_logo(marca, "9x16") == ("main_w-overlay_w-43", "192")
     marca.logo_posicion = "abajo_izquierda"
-    assert posicion_logo(marca, "9x16") == ("43", "main_h-overlay_h-480")
+    # abajo: por encima de la franja segura (480) y de la línea de subtítulos (95) + margen
+    assert posicion_logo(marca, "9x16") == ("43", "main_h-overlay_h-618")
     marca.logo_posicion = "arriba_izquierda"
     marca.zonas_seguras["16x9"]["arriba"] = 0.0
     assert posicion_logo(marca, "16x9") == ("77", "77")    # margen 0.04 × 1920

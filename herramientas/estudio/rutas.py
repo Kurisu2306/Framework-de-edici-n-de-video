@@ -5,6 +5,8 @@ import unicodedata
 from pathlib import Path
 
 EXTENSIONES_GUION = ("txt", "md", "docx", "pdf")
+# Frase de la plantilla que crea «nueva-pieza»: un guion que la contiene no está escrito.
+MARCA_PLANTILLA = "Escribe aquí lo que se dice en la escena"
 
 
 def _normal(nombre: str) -> str:
@@ -30,6 +32,30 @@ def buscar_guion(raiz: Path) -> tuple[Path | None, str | None]:
                         key=lambda p: (_normal(p.name), p.name))
     if not candidatos:
         return None, None
+    plantillas = [p for p in candidatos if es_plantilla(p)]
+    if plantillas:
+        candidatos = [p for p in candidatos if p not in plantillas]
+        nombres = ", ".join(p.name for p in plantillas)
+        if not candidatos:
+            return None, (f"{nombres} sigue siendo la plantilla de ejemplo: escribe ahí el "
+                          f"guion de verdad o pon el vuestro y borra la plantilla.")
+        elegido, aviso = _elegir(candidatos)
+        nota = f"Se ignora {nombres} porque es la plantilla de ejemplo; se usa «{elegido.name}»."
+        return elegido, f"{nota} {aviso}" if aviso else nota
+    return _elegir(candidatos)
+
+
+def es_plantilla(ruta: Path) -> bool:
+    """Guion de texto que aún es la plantilla de «nueva-pieza» sin rellenar."""
+    if ruta.suffix.lower() not in (".txt", ".md"):
+        return False
+    try:
+        return MARCA_PLANTILLA in ruta.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return False
+
+
+def _elegir(candidatos: list[Path]) -> tuple[Path, str | None]:
     exactos = [p for p in candidatos if _normal(p.stem) == "guion"]
     if exactos:
         orden = {ext: i for i, ext in enumerate(EXTENSIONES_GUION)}

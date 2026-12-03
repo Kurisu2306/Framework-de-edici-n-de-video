@@ -20,6 +20,7 @@ description: Crea la carpeta de una pieza nueva en Proyectos/ con sus subcarpeta
   una línea `ESCENA 1`, `ESCENA 2`… (se puede añadir un título: `ESCENA 2 – Producto`).
   Debajo, lo que se dice. Si es voz en off, indicarlo (`VOZ EN OFF:`) y describir los
   planos que se quieren ver. No empezar otras líneas del texto con "Escena N".
+  Si dejan su propio guion (Word/PDF), la plantilla `guion.txt` sin rellenar se ignora sola.
 - **`locucion/`** – opcional: la voz en off grabada aparte (wav, mp3, m4a…).
 - **`musica/`** – opcional: la música que se pueda usar (con derechos).
 - **`notas.txt`** – opcional: tono, cliente, qué destacar, música. Para cambiar los

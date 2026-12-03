@@ -278,8 +278,9 @@ def cmd_preparar(args, raiz, cfg: Config, marca) -> int:
     if estado == "sin_material":
         raise ErrorCLI(f"No hay vídeos en {pieza.bruto}.")
     if estado == "sin_guion":
-        raise ErrorCLI(f"No hay guion en {pieza.raiz} (un archivo que empiece por «guion»: "
-                       f"guion.txt, .md, .docx o .pdf).")
+        _, aviso_guion = buscar_guion(pieza.raiz)
+        raise ErrorCLI(aviso_guion or f"No hay guion en {pieza.raiz} (un archivo que empiece "
+                       f"por «guion»: guion.txt, .md, .docx o .pdf).")
     espacio = normalizar.aviso_espacio(pieza)
     if espacio:
         print(f"Aviso: {espacio}", flush=True)

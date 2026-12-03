@@ -83,7 +83,7 @@ ella y no puede tocar el material original):
 | Dentro de la pieza | Qué poner |
 |---|---|
 | `bruto\` | Todos los vídeos grabados, sin editar. |
-| `guion.txt` | El guion (obligatorio). También vale Word o PDF, y cualquier nombre que empiece por «guion» (`Guión anuncio v3.docx`). Si hay varios, se usa `guion.txt`/`guion.docx`… exacto o, si no, el primero por orden alfabético (deja solo uno). En Word, el guion puede ir en párrafos o en una tabla a dos columnas (AUDIO / VIDEO). |
+| `guion.txt` | El guion (obligatorio). También vale Word o PDF, y cualquier nombre que empiece por «guion» (`Guión anuncio v3.docx`). Si hay varios, se usa `guion.txt`/`guion.docx`… exacto o, si no, el primero por orden alfabético (deja solo uno). El `guion.txt` de ejemplo que crea `nueva-pieza` se ignora mientras no lo rellenes. En Word, el guion puede ir en párrafos o en una tabla a dos columnas (AUDIO / VIDEO). |
 | `locucion\` | Opcional: la voz en off grabada aparte (wav, mp3, m4a…). |
 | `musica\` | Opcional: música con derechos que se pueda usar. |
 | `notas.txt` | Opcional: tono, cliente, qué destacar, música, y qué entregables queréis. |

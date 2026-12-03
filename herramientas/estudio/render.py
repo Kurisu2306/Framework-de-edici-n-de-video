@@ -177,7 +177,8 @@ def _copiar(origen: Path, destino: Path) -> str:
 
 def posicion_logo(marca: Marca, formato: str) -> tuple[str, str]:
     """Expresiones x, y del overlay del logo. En vertical el logo nunca entra en la franja
-    que tapa la interfaz de TikTok/Reels (zonas_seguras: arriba/abajo)."""
+    que tapa la interfaz de TikTok/Reels (zonas_seguras: arriba/abajo). Abajo, además, se
+    coloca por encima de la línea de subtítulos para no taparlos."""
     ancho, alto, _ = _formato(formato)
     if marca.logo_posicion not in POSICIONES_LOGO:
         raise ValueError(f"logo_posicion desconocida '{marca.logo_posicion}'. "
@@ -186,6 +187,10 @@ def posicion_logo(marca: Marca, formato: str) -> tuple[str, str]:
     zonas = marca.zonas_seguras.get(formato, {})
     lado = "arriba" if marca.logo_posicion.startswith("arriba") else "abajo"
     y = max(m, round(float(zonas.get(lado, 0.0)) * alto))
+    if lado == "abajo":
+        # Los subtítulos (una línea, tamaño tamano_relativo × ancho) se apoyan en la zona
+        # segura inferior: el logo va encima de esa franja, con un margen.
+        y = round(float(zonas.get("abajo", 0.0)) * alto) + round(1.6 * marca.tamano_relativo * ancho) + m
     x_expr, y_expr = POSICIONES_LOGO[marca.logo_posicion]
     return x_expr.format(m=m), y_expr.format(y=y)
 
