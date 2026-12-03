@@ -6,7 +6,7 @@ description: Checklist de control de calidad de los entregables renderizados (su
 # Revisión final
 
 La CLI comprueba lo medible; tú compruebas lo que hay que **ver**. Una pieza no se
-cierra con `--ok` sin haber mirado los fotogramas.
+cierra con `--ok` sin haber mirado las hojas de contacto.
 
 ## 1. Ejecutar
 
@@ -15,11 +15,16 @@ cierra con `--ok` sin haber mirado los fotogramas.
 - Código 0: la CLI no ve problemas. Código 2: hay problemas (listados por entregable).
 - "Iteración n de 3": cada `revisar` gasta una.
 - Detalle completo en `_trabajo/revision.json` (`lufs`, `true_peak`,
-  `similitud_guion`, `duracion`, `problemas`, `fotogramas`).
-- Fotogramas en `_trabajo/revision/<version>_<formato>/f*.jpg`: alrededor de cada corte
-  (±0,2 s), en mitad de cada grupo de subtítulos y al inicio de la cortinilla.
+  `similitud_guion`, `duracion`, `problemas`, `tiempos`, `hojas`).
+- **Una hoja de contacto por entregable**: `_trabajo/revision/<version>_<formato>/hoja_1.jpg`
+  (hasta 24 miniaturas por hoja; si hay más, `hoja_2.jpg`…). Cada miniatura lleva abajo
+  su segundo y qué es: `corte` (±0,2 s alrededor de cada corte), `sub` (mitad de cada
+  grupo de subtítulos) o `cortinilla` (su inicio).
+- Los subtítulos son iguales en todos los formatos de una versión, así que sus
+  miniaturas (`sub`) solo salen en uno por versión (el 9x16 si existe). En los demás
+  formatos mira cortes, encuadre, logo y cortinilla.
 
-## 2. Checklist (mira los JPG con Read, de todos los formatos)
+## 2. Checklist (mira las hojas con Read, de todos los formatos)
 
 - [ ] **Subtítulos legibles**: tamaño suficiente, contraste con el fondo, palabra
       resaltada visible, sin cortes de línea raros.
@@ -29,7 +34,7 @@ cierra con `--ok` sin haber mirado los fotogramas.
 - [ ] **Texto = guion**: ortografía, tildes, nombres de marca/producto y cifras como en
       el guion.
 - [ ] **Logo visible** en su esquina, sin tapar caras ni producto.
-- [ ] **Cortinilla presente**: el último fotograma muestra el comienzo de la
+- [ ] **Cortinilla presente**: la miniatura `cortinilla` muestra el comienzo de la
       cortinilla (que aparece justo tras el último plano, sin negro ni corte raro).
 - [ ] **Sin saltos**: sin fotogramas negros, congelados o de otra toma colándose en un
       corte; sin *jump cuts* involuntarios.

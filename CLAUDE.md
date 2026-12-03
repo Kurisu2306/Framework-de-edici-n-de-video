@@ -24,8 +24,8 @@ Romper una de estas reglas es un fracaso aunque el vídeo "funcione":
    `bruto/`, `locucion/`, `musica/` ni el guion. Solo escribes en `_trabajo/`,
    `entregables/` (a través de la CLI) e `INFORME.md`.
 2. **Nunca entregar un final que no hayas revisado tú**: fotogramas (mirándolos de
-   verdad), audio y subtítulos. Sin pasar la revisión de la CLI y sin mirar sus fotogramas
-   no se cierra una pieza como buena.
+   verdad), audio y subtítulos. Sin pasar la revisión de la CLI y sin mirar sus hojas de
+   contacto no se cierra una pieza como buena.
 3. **Nunca subir material ni vídeos a internet**, incluido GitHub. No hagas `git push`
    ni `git add` de nada de `Proyectos/` o `Marca/`.
 4. **Subtítulos sin errores de texto, sincronizados y nunca tapados** por la interfaz de
@@ -60,7 +60,7 @@ o acentos: `./estudio preparar "Anuncio verano ñ"`).
 | `./estudio preparar <pieza>` | Inventario, normalización (vídeo 4K reducido a 1920 px y HDR de móvil convertido a SDR), sincronía de cámaras, guion y análisis (transcripción por palabra, silencios, planos, fotogramas). Reanudable: no repite lo ya hecho. Avisa si queda poco espacio en disco. |
 | `./estudio validar <pieza>` | Valida `_trabajo/montaje.json`, ajusta los bordes fuera de las palabras y muestra la duración de cada versión. Imprime **"Montaje válido"** o la lista de errores (código 1). |
 | `./estudio render <pieza>` | Renderiza todos los entregables + `.srt` + proyectos de Premiere/Resolve en `entregables/` (y retira los de versiones o formatos que ya no se piden). El audio de diálogo sale siempre de la cámara de referencia, igual en todos los formatos. |
-| `./estudio revisar <pieza>` | Control de calidad: resolución, duración, sonoridad, texto frente al guion, silencios. Imprime **"Iteración n de 3"**, los problemas y los **fotogramas a mirar**. Código 0 = todo correcto, código 2 = hay problemas. |
+| `./estudio revisar <pieza>` | Control de calidad: resolución, duración, sonoridad, texto frente al guion, silencios. Imprime **"Iteración n de 3"**, los problemas y las **hojas de contacto a mirar** (una imagen por entregable con miniaturas rotuladas con su segundo). Código 0 = todo correcto, código 2 = hay problemas. |
 | `./estudio cerrar <pieza> --ok` / `--revisar` | Cierra la pieza; `--revisar` mueve los entregables a `entregables/REVISAR/` para revisión humana. |
 | `./estudio reeditar <pieza>` | Guarda los entregables actuales en `entregables_vN/` y borra montaje, subtítulos y revisión (conserva el análisis). |
 
@@ -94,8 +94,8 @@ son archivos de `Marca/`, diles exactamente cuáles (ver `Marca/README.md`).
 5. `./estudio render <pieza>`. Revisa el texto de `_trabajo/subtitulos_<version>.json`
    frente al guion (ortografía, nombres de marca); si lo corriges, vuelve a hacer
    `render`.
-6. `./estudio revisar <pieza>` y **mira todos los fotogramas indicados** con la checklist
-   de **revisar-final**.
+6. `./estudio revisar <pieza>` y **mira todas las hojas de contacto indicadas** (abre
+   los JPG con Read) con la checklist de **revisar-final**.
 7. Si sale código 2 o ves un problema visual: corrige `montaje.json` o los subtítulos y
    repite `validar` → `render` → `revisar`. Como máximo 3 iteraciones (la CLI muestra
    "Iteración n de 3").
@@ -143,5 +143,5 @@ son archivos de `Marca/`, diles exactamente cuáles (ver `Marca/README.md`).
 - Una pieza en estado `revisar` o `hecha` no se reprocesa sola. Solo cuando el equipo lo
   pide ("reedita <pieza>", con sus comentarios): `./estudio reeditar <pieza>` y repetir
   el flujo teniendo en cuenta lo que piden y el `INFORME.md` anterior.
-- No respondas "hecho" sin haber ejecutado `revisar`, mirado los fotogramas y escrito
+- No respondas "hecho" sin haber ejecutado `revisar`, mirado las hojas de contacto y escrito
   `INFORME.md`.

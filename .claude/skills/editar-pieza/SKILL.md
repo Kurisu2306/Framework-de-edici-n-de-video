@@ -135,12 +135,15 @@ hasta ver **"Montaje válido"** con la duración de cada versión.
 ## 7. Revisar (máx. 3 iteraciones)
 
 `./estudio revisar "<pieza>"`. Imprime "Iteración n de 3", los problemas por
-entregable y la carpeta de **fotogramas a mirar** (`_trabajo/revision/<entregable>/`).
+entregable y las **hojas de contacto a mirar** (una por entregable:
+`_trabajo/revision/<entregable>/hoja_1.jpg`; cada miniatura lleva su segundo y si es un
+corte, un subtítulo o la cortinilla).
 
-- **Mira todos los fotogramas** indicados con la checklist de la skill **revisar-final**.
+- **Abre todas las hojas** con Read y repásalas con la checklist de la skill
+  **revisar-final**.
 - Código 2 o problema visual → corrige la causa (`montaje.json`, subtítulos) y repite
   `validar` → `render` → `revisar`. Cada `revisar` gasta una iteración.
-- Código 0 y fotogramas correctos → paso 8 con `--ok`.
+- Código 0 y hojas de contacto correctas → paso 8 con `--ok`.
 - Tras la iteración 3 con problemas → paso 8 con `--revisar`. No sigas iterando.
 
 ## 8. Cerrar

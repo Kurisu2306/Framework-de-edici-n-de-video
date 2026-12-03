@@ -356,7 +356,7 @@ def cmd_revisar(args, raiz, cfg: Config, marca: Marca) -> int:
         print(f"No hay entregables que revisar en {pieza.entregables}. Ejecuta «render».")
         return 2
     informe = revision.revisar_todo(pieza, montaje, _transcriptor(args, cfg), texto_guion,
-                                    duracion_cortinilla(marca))
+                                    duracion_cortinilla(marca), fuente=marca.fuente)
     n = revision.contar_iteracion(pieza)
     print(f"Iteración {n} de {MAX_ITERACIONES}")
     for nombre, r in informe["entregables"].items():
@@ -366,15 +366,13 @@ def cmd_revisar(args, raiz, cfg: Config, marca: Marca) -> int:
             print(f"✘ {nombre}:")
             for p in r["problemas"]:
                 print(f"    - {p}")
-    print("Fotogramas a mirar:")
+    print("Hojas de contacto a mirar (ábrelas con Read; cada miniatura lleva su segundo):")
     for nombre, r in informe["entregables"].items():
-        if r["fotogramas"]:
-            carpeta = Path(r["fotogramas"][0]).parent
-            nombres = ", ".join(Path(f).name for f in r["fotogramas"])
-            print(f"  {carpeta}{os.sep}: {nombres}")
+        for hoja in r["hojas"]:
+            print(f"  {hoja}")
     print(f"Informe: {pieza.trabajo / 'revision.json'}")
     if informe["ok"]:
-        print("Todo correcto. Mira los fotogramas y, si están bien, «cerrar --ok».")
+        print("Todo correcto. Mira las hojas de contacto y, si están bien, «cerrar --ok».")
         return 0
     if n >= MAX_ITERACIONES:
         print("Se alcanzó el máximo de iteraciones: ejecuta «cerrar --revisar».")

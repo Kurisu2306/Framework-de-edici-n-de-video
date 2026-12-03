@@ -6,7 +6,7 @@ import pytest
 
 from estudio.analisis import Palabra
 from estudio.config import Config, cargar_marca
-from estudio.ffmpeg import ejecutar
+from estudio.ffmpeg import ejecutar, sondear
 from estudio.inventario import crear_inventario
 from estudio.montaje import Corte, Montaje, TramoLocucion, VersionMontaje
 from estudio.normalizar import fps_salida, normalizar
@@ -56,10 +56,29 @@ def test_revision_ok(base):
     assert r["resolucion"] == [1080, 1920]
     assert r["similitud_guion"] == pytest.approx(1.0)
     assert -15 <= r["lufs"] <= -13 and r["true_peak"] <= -0.9
-    # 2 bordes internos... 1 corte interno x2 + 3 palabras (2 grupos) + cortinilla
-    assert len(r["fotogramas"]) == 2 + 2 + 1
-    for f in r["fotogramas"]:
-        assert Path(f).is_file() and "revision" in Path(f).parts
+    # 1 corte interno x2 + 3 palabras (2 grupos) + cortinilla, en una sola hoja
+    assert len(r["tiempos"]) == 2 + 2 + 1
+    assert len(r["hojas"]) == 1
+    hoja = Path(r["hojas"][0])
+    assert hoja.is_file() and hoja.name == "hoja_1.jpg" and "revision" in hoja.parts
+    # en la carpeta solo quedan las hojas (ni miniaturas sueltas ni temporales)
+    assert sorted(p.name for p in hoja.parent.iterdir() if p.suffix == ".jpg") == ["hoja_1.jpg"]
+    assert not (hoja.parent / "miniaturas").exists()
+    v = next(s for s in sondear(hoja)["streams"] if s["codec_type"] == "video")
+    assert v["width"] > v["height"]           # 5 miniaturas verticales en una fila
+
+
+def test_revision_sin_subtitulos_y_varias_hojas(base):
+    from estudio.revision import MAX_POR_HOJA, hojas_de_contacto
+    r = revisar_entregable(base["pieza"], base["destino"], base["version"], "completa",
+                           "9x16", TranscriptorFalso("hola mundo adiós"), GUION, 1.0,
+                           con_subtitulos=False)
+    assert len(r["tiempos"]) == 2 + 1
+    carpeta = base["pieza"].trabajo / "revision" / "prueba_hojas"
+    tiempos = [(i * 0.1, "corte") for i in range(MAX_POR_HOJA + 6)]
+    hojas = hojas_de_contacto(base["pieza"], base["destino"], tiempos, "9x16", carpeta)
+    assert [Path(h).name for h in hojas] == ["hoja_1.jpg", "hoja_2.jpg"]
+    assert all(Path(h).is_file() for h in hojas)
 
 
 def test_revision_detecta_volumen(base):
@@ -107,6 +126,7 @@ def test_revisar_todo(base):
     res = revisar_todo(pieza, base["montaje"], TranscriptorFalso("hola mundo adiós"),
                        GUION, 1.0)
     assert set(res["entregables"]) == {"completa_9x16.mp4"}
+    assert len(res["entregables"]["completa_9x16.mp4"]["tiempos"]) == 5  # con subtítulos
     guardado = json.loads((pieza.trabajo / "revision.json").read_text(encoding="utf-8"))
     assert guardado["ok"] is True and "completa_9x16.mp4" in guardado["entregables"]
 
@@ -137,3 +157,25 @@ def test_versionar_entregables(tmp):
     assert not pieza.entregables.exists()
     assert (pieza.raiz / "entregables_v1" / "x.txt").read_text() == "1"
     assert (pieza.raiz / "entregables_v2" / "x.txt").read_text() == "2"
+
+
+def test_subtitulos_en_un_solo_formato_por_version(base, monkeypatch):
+    import estudio.revision as rev
+    pieza = base["pieza"]
+    llamadas = {}
+    monkeypatch.setattr(rev, "revisar_entregable", lambda p, ruta, v, nv, f, *a, **k: (
+        llamadas.__setitem__(Path(ruta).name, k["con_subtitulos"]), {"ok": True})[1])
+    for n in ("completa_4x5.mp4", "completa_16x9.mp4"):
+        (pieza.entregables / n).write_bytes(b"x")
+    try:
+        revisar_todo(pieza, base["montaje"], None, GUION, 1.0)
+        assert llamadas == {"completa_9x16.mp4": True, "completa_4x5.mp4": False,
+                            "completa_16x9.mp4": False}
+        (pieza.entregables / "completa_9x16.mp4").rename(pieza.trabajo / "aparte.mp4")
+        llamadas.clear()
+        revisar_todo(pieza, base["montaje"], None, GUION, 1.0)
+        assert llamadas == {"completa_16x9.mp4": False, "completa_4x5.mp4": True}
+    finally:
+        (pieza.trabajo / "aparte.mp4").rename(pieza.entregables / "completa_9x16.mp4")
+        for n in ("completa_4x5.mp4", "completa_16x9.mp4"):
+            (pieza.entregables / n).unlink()
