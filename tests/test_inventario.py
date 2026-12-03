@@ -23,7 +23,7 @@ def test_inventario_dos_camaras(tmp):
     pieza = crear_pieza(tmp)
     inv = crear_inventario(pieza, cfg(tmp))
     assert len(inv.clips) == 4
-    assert [c.id for c in inv.clips] == ["E1_T1", "E1_T2", "E2_T1", "E2_T2"]
+    assert [c.id for c in inv.clips] == ["E01_T01", "E01_T02", "E02_T01", "E02_T02"]
     for c in inv.clips:
         assert set(c.camaras) == {"horizontal", "vertical"}
         assert c.referencia == "horizontal"

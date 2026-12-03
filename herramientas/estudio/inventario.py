@@ -183,7 +183,7 @@ def crear_inventario(pieza: Pieza, cfg: Config) -> Inventario:
             camaras[orient] = elegida
         referencia = "horizontal" if "horizontal" in camaras else "vertical"
         inv.clips.append(Clip(
-            id=f"E{escena}_T{toma}", escena=escena, toma=toma, camaras=camaras,
+            id=f"E{int(escena):02d}_T{int(toma):02d}", escena=escena, toma=toma, camaras=camaras,
             desfases={k: 0.0 for k in camaras}, referencia=referencia))
     return inv
 
