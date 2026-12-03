@@ -76,7 +76,9 @@ PowerShell:
 .\estudio.cmd nueva-pieza 2026-12-anuncio-verano
 ```
 
-Se crea `Proyectos\2026-12-anuncio-verano\` con esto:
+Se crea `Proyectos\2026-12-anuncio-verano\` con esto (la carpeta `Proyectos\` debe
+quedarse dentro de la carpeta del estudio: así Claude tiene permiso para trabajar en
+ella y no puede tocar el material original):
 
 | Dentro de la pieza | Qué poner |
 |---|---|
@@ -160,7 +162,23 @@ Escribe **"reedita 2026-12-anuncio-verano"** y di qué quieres cambiar ("que emp
 la frase del precio", "la versión de 30 s sin música"…). Los entregables anteriores se
 guardan en `entregables_v1\` (luego `_v2`, …) y no se pierden.
 
-## 9. Limitaciones
+## 9. Actualizar el estudio
+
+Cuando el equipo publique mejoras del estudio, en PowerShell, en la carpeta del estudio:
+
+```powershell
+git pull
+Set-ExecutionPolicy -Scope Process Bypass
+.\instalar.ps1
+```
+
+Tus piezas (`Proyectos\`) y los archivos de `Marca\` no se tocan. Si el PC tiene GPU
+NVIDIA, el instalador guarda su ajuste en `config.json` como cambio local; si `git pull`
+se queja de `config.json`, ejecuta antes
+`git update-index --no-skip-worktree config.json` y `git checkout config.json`, haz
+`git pull` y vuelve a ejecutar `.\instalar.ps1` (lo ajusta de nuevo).
+
+## 10. Limitaciones
 
 - Los proyectos de Premiere/Resolve contienen los **cortes y el audio** (diálogo,
   locución y música), pero **no** los subtítulos quemados, el logo ni la cortinilla.
@@ -172,7 +190,7 @@ guardan en `entregables_v1\` (luego `_v2`, …) y no se pierden.
 - `Proyectos\` y los archivos de `Marca\` **no se suben nunca a GitHub** (están
   excluidos en `.gitignore`).
 
-## 10. Problemas frecuentes
+## 11. Problemas frecuentes
 
 - **"No está instalado el entorno"** o falta FFmpeg/Whisper → en PowerShell, en la
   carpeta del estudio: `Set-ExecutionPolicy -Scope Process Bypass` y `.\instalar.ps1`.

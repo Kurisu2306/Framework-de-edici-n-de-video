@@ -1,6 +1,6 @@
 ---
 name: editar-todo
-description: Edita todas las piezas pendientes de Proyectos/ una tras otra y termina con un resumen del estado de cada una. Úsala cuando pidan "edita todo", "procesa todo", "edita las piezas pendientes" o /editar-todo.
+description: Edita todas las piezas pendientes de Proyectos/ una tras otra, cada una en su propio subagente (nunca en paralelo), y termina con un resumen del estado de cada una. Úsala cuando pidan "edita todo", "procesa todo", "edita las piezas pendientes" o /editar-todo.
 ---
 
 # Editar todo
@@ -17,17 +17,24 @@ description: Edita todas las piezas pendientes de Proyectos/ una tras otra y ter
      `reeditar`; si está en `revisar`, solo falta escribir su `INFORME.md`.
    - `sin_material` / `sin_guion` → no se puede editar; se menciona en el resumen con
      lo que falta (vídeos en `bruto/` o `guion.txt`/`.docx`/`.pdf`).
-3. **Editar cada pieza pendiente con la skill editar-pieza**, completa (hasta
-   `INFORME.md`) antes de pasar a la siguiente.
-   - **En secuencia, una a una**: el render usa mucho procesador y hacerlo en paralelo
-     es más lento y arriesgado.
-   - Si el contexto se llena con mucho material, puedes usar subagentes solo para
-     **leer y resumir** análisis y fotogramas de una pieza (tomas candidatas por
-     escena con sus tiempos y calidad); las decisiones de montaje, el render, la
-     revisión y el cierre los haces tú.
-   - Si una pieza falla de forma que no puedes resolver (archivo corrupto, error de la
-     CLI que se repite), anótalo, deja la pieza como está y sigue con la siguiente.
-4. **Resumen final** para el equipo, en una tabla:
+3. **Un subagente por pieza, estrictamente de uno en uno.** Para cada pieza a editar,
+   en orden, lanza **un** subagente y **espera a que termine** antes de lanzar el
+   siguiente. **Nunca en paralelo**: el render usa todo el procesador.
+   - Encargo del subagente (cópialo, cambiando el nombre):
+
+     > Edita la pieza «<pieza>» de Proyectos/ de principio a fin siguiendo la skill
+     > editar-pieza (y criterios-montaje y revisar-final), respetando CLAUDE.md. Termina
+     > con `cerrar` y con `Proyectos/<pieza>/INFORME.md` escrito. Responde solo con una
+     > línea: `<pieza> | Hecha o REVISAR o ERROR | entregables o motivo | ruta de INFORME.md`.
+
+     (Para una pieza a medias, añade desde qué paso retomarla, según el punto 2.)
+   - Tú no editas ni lees el material de las piezas: solo listas, lanzas los
+     subagentes uno tras otro y recoges su línea de estado. Así cada pieza tiene todo
+     el contexto para sí.
+   - Si un subagente devuelve ERROR (archivo corrupto, error de la CLI que se repite),
+     anótalo y sigue con la siguiente pieza.
+4. **Resumen final** para el equipo, en una tabla construida con las líneas de los
+   subagentes:
 
 | Pieza | Estado | Entregables / qué revisar |
 |---|---|---|

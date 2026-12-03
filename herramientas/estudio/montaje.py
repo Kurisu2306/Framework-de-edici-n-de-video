@@ -239,11 +239,18 @@ def _ajustar(entrada: float, salida: float, an: dict | None, margen: float) -> t
     if not an:
         return entrada, salida
     nueva_e, nueva_s = entrada, salida
-    for p in an.get("palabras", []):
+    palabras = sorted(an.get("palabras", []), key=lambda p: (p["inicio"], p["fin"]))
+    for i, p in enumerate(palabras):
+        # El margen nunca invade la palabra vecina: así el ajuste es un punto fijo
+        # (validar dos veces no reescribe montaje.json ni regenera subtítulos).
         if p["inicio"] < entrada < p["fin"]:
             nueva_e = p["inicio"] - margen
+            if i > 0:
+                nueva_e = max(nueva_e, palabras[i - 1]["fin"])
         if p["inicio"] < salida < p["fin"]:
             nueva_s = p["fin"] + margen
+            if i + 1 < len(palabras):
+                nueva_s = min(nueva_s, palabras[i + 1]["inicio"])
     dur = an.get("duracion")
     nueva_e = max(0.0, nueva_e)
     nueva_s = max(0.0, nueva_s)

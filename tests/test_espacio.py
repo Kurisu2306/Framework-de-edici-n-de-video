@@ -142,7 +142,8 @@ def test_ps1_con_bom_y_sintaxis_basica():
     for clave in ("Gyan.FFmpeg", "Python.Python.3.12", "nvidia-smi", "nvidia-cublas-cu12",
                   "nvidia-cudnn-cu12", "UTF8Encoding($false)", "comprobar.ps1",
                   '"-m", "pip", "install", "-e", "."', '"-3.12", "-m", "venv"',
-                  "ConvertFrom-Json", "ConvertTo-Json", "Recargar-Path"):
+                  "ConvertFrom-Json", "ConvertTo-Json", "Recargar-Path", "-1978335189",
+                  "-1978335135", "--skip-worktree", "registrar_dlls_nvidia"):
         assert clave in instalar, clave
 
 
@@ -160,3 +161,8 @@ def test_gitignore_deja_fuera_marca_y_videos():
     for ruta in ("Marca/README.md", "Marca/marca.json", ".claude/settings.json",
                  "config.json", "estudio.cmd"):
         assert not ignorado(ruta), ruta
+
+
+def test_editar_todo_un_subagente_por_pieza_en_secuencia():
+    texto = (RAIZ / ".claude" / "skills" / "editar-todo" / "SKILL.md").read_text(encoding="utf-8")
+    assert "subagente" in texto and "Nunca en paralelo" in texto

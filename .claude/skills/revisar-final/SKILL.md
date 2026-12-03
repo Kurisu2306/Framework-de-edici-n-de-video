@@ -29,7 +29,8 @@ cierra con `--ok` sin haber mirado los fotogramas.
 - [ ] **Texto = guion**: ortografía, tildes, nombres de marca/producto y cifras como en
       el guion.
 - [ ] **Logo visible** en su esquina, sin tapar caras ni producto.
-- [ ] **Cortinilla presente** en el último fotograma (y completa: no cortada).
+- [ ] **Cortinilla presente**: el último fotograma muestra el comienzo de la
+      cortinilla (que aparece justo tras el último plano, sin negro ni corte raro).
 - [ ] **Sin saltos**: sin fotogramas negros, congelados o de otra toma colándose en un
       corte; sin *jump cuts* involuntarios.
 - [ ] **Encuadre**: en formatos reencuadrados, la persona o el producto quedan dentro.

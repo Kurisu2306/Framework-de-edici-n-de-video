@@ -6,7 +6,10 @@ Todos los tiempos están en la línea de tiempo de la cámara de referencia.
 from __future__ import annotations
 
 import json
+import os
 import re
+import sys
+import sysconfig
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Protocol
@@ -34,6 +37,29 @@ class Transcriptor(Protocol):
     def transcribir(self, audio: Path) -> list[Palabra]: ...
 
 
+def registrar_dlls_nvidia(raices: list[Path] | None = None) -> list[Path]:
+    """En Windows, hace visibles las DLL de CUDA instaladas con pip (nvidia-cublas-cu12,
+    nvidia-cudnn-cu12: site-packages/nvidia/*/bin). En otros sistemas no hace nada."""
+    if sys.platform != "win32":
+        return []
+    if raices is None:
+        rutas = sysconfig.get_paths()
+        raices = [Path(rutas["purelib"]), Path(rutas["platlib"])]
+    agregadas: list[Path] = []
+    for raiz in dict.fromkeys(raices):
+        for bin_dir in sorted((Path(raiz) / "nvidia").glob("*/bin")):
+            if not bin_dir.is_dir() or bin_dir in agregadas:
+                continue
+            if hasattr(os, "add_dll_directory"):
+                try:
+                    os.add_dll_directory(str(bin_dir))
+                except OSError:
+                    continue
+            os.environ["PATH"] = str(bin_dir) + os.pathsep + os.environ.get("PATH", "")
+            agregadas.append(bin_dir)
+    return agregadas
+
+
 class TranscriptorWhisper:
     """faster-whisper; el modelo se importa y carga la primera vez que se usa."""
 
@@ -44,6 +70,8 @@ class TranscriptorWhisper:
 
     def _cargar(self):
         if self._modelo is None:
+            if self.dispositivo == "cuda":
+                registrar_dlls_nvidia()
             from faster_whisper import WhisperModel
             tipo = "float16" if self.dispositivo == "cuda" else "int8"
             self._modelo = WhisperModel(self.nombre_modelo, device=self.dispositivo,

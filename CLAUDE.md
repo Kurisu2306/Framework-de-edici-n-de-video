@@ -45,6 +45,10 @@ Ejecuta los comandos **desde la raíz del repositorio** (donde está este archiv
 - Bash (Git Bash, la terminal de Claude Code en Windows): `./estudio <comando> [pieza]`
 - PowerShell o cmd: `.\estudio.cmd <comando> [pieza]`
 
+La carpeta `Proyectos/` debe estar **dentro del repositorio** (valor por defecto de
+`config.json`): los permisos de `.claude/settings.json` que protegen `bruto/` y dejan
+escribir en `_trabajo/` solo se aplican ahí. No la cambies a otra ubicación.
+
 La pieza es el nombre de su carpeta en `Proyectos/` (entre comillas si tiene espacios
 o acentos: `./estudio preparar "Anuncio verano ñ"`).
 
@@ -68,7 +72,8 @@ son archivos de `Marca/`, diles exactamente cuáles (ver `Marca/README.md`).
 
 ## Qué skill usar
 
-- "edita todo" → skill **editar-todo**.
+- "edita todo" → skill **editar-todo**: lista las piezas y edita cada pendiente en su
+  propio subagente, de una en una (nunca en paralelo), y termina con una tabla resumen.
 - "edita <pieza>" / "reedita <pieza>" → skill **editar-pieza** (la re-edición empieza
   con `./estudio reeditar <pieza>`).
 - Antes de decidir cualquier montaje → skill **criterios-montaje** (obligatorio).

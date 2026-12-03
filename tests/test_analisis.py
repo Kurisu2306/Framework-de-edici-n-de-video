@@ -100,3 +100,24 @@ def test_audio_y_pieza(tmp):
 def test_whisper_construccion_perezosa():
     t = modulo.TranscriptorWhisper("small", "cpu")
     assert t._modelo is None
+
+
+def test_registrar_dlls_nvidia(tmp_path, monkeypatch):
+    import os
+    import sys
+    from estudio.analisis import registrar_dlls_nvidia
+    for paquete in ("cublas", "cudnn"):
+        (tmp_path / "nvidia" / paquete / "bin").mkdir(parents=True)
+    (tmp_path / "nvidia" / "otro").mkdir()            # sin bin/: se ignora
+    monkeypatch.setattr(sys, "platform", "linux")
+    assert registrar_dlls_nvidia([tmp_path]) == []    # fuera de Windows no hace nada
+    llamadas = []
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(os, "add_dll_directory", llamadas.append, raising=False)
+    monkeypatch.setenv("PATH", "original")
+    res = registrar_dlls_nvidia([tmp_path, tmp_path])
+    esperado = [tmp_path / "nvidia" / "cublas" / "bin", tmp_path / "nvidia" / "cudnn" / "bin"]
+    assert res == esperado
+    assert llamadas == [str(d) for d in esperado]
+    assert os.environ["PATH"].endswith("original")
+    assert str(esperado[0]) in os.environ["PATH"]

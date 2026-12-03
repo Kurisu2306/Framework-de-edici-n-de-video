@@ -54,13 +54,24 @@ function Recargar-Path {
     $env:Path = "$maquina;$usuario"
 }
 
-function Instalar-ConWinget([string]$id, [string]$nombre) {
+# Códigos de winget que no son un error: "ya instalado" y "no hay actualización aplicable".
+$WingetYaInstalado = @(-1978335189, -1978335135)
+
+function Instalar-ConWinget([string]$id, [string]$nombre, [string]$comando) {
     if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
         throw "No se encuentra winget. Instala ""Instalador de aplicación"" desde Microsoft Store e inténtalo de nuevo, o instala $nombre a mano."
     }
     Write-Host "    Instalando $nombre con winget (puede tardar unos minutos)..."
-    Ejecutar "winget" @("install", "-e", "--id", $id, "--accept-source-agreements", "--accept-package-agreements") "instalar $nombre"
+    & winget install -e --id $id --accept-source-agreements --accept-package-agreements
+    $codigo = $LASTEXITCODE
+    if ($codigo -ne 0 -and ($WingetYaInstalado -notcontains $codigo)) {
+        throw "Ha fallado: instalar $nombre con winget (código $codigo)."
+    }
     Recargar-Path
+    if ($comando -and -not (Get-Command $comando -ErrorAction SilentlyContinue)) {
+        Aviso "$nombre está instalado pero Windows todavía no lo encuentra ($comando)."
+        Aviso "Cierra PowerShell, ábrelo de nuevo en esta carpeta y vuelve a ejecutar .\instalar.ps1"
+    }
 }
 
 function Leer-Config {
@@ -71,6 +82,12 @@ function Leer-Config {
 function Guardar-Config($config) {
     $json = $config | ConvertTo-Json -Depth 10
     [IO.File]::WriteAllText($rutaConfig, $json, (New-Object System.Text.UTF8Encoding($false)))
+    # config.json está en git: que este cambio local no aparezca como modificado ni se suba.
+    if ((Get-Command git -ErrorAction SilentlyContinue) -and (Test-Path (Join-Path $raiz ".git"))) {
+        if (-not (Funciona "git" @("-C", $raiz, "update-index", "--skip-worktree", "config.json"))) {
+            Aviso "No se pudo marcar config.json como cambio local en git (no es grave)."
+        }
+    }
 }
 
 Push-Location $raiz
@@ -85,7 +102,7 @@ try {
         Ok "FFmpeg ya está instalado."
     }
     else {
-        Instalar-ConWinget "Gyan.FFmpeg" "FFmpeg"
+        Instalar-ConWinget "Gyan.FFmpeg" "FFmpeg" "ffmpeg"
         if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
             throw "FFmpeg se ha instalado pero no aparece en el PATH. Cierra PowerShell, ábrelo de nuevo y vuelve a ejecutar .\instalar.ps1"
         }
@@ -100,7 +117,7 @@ try {
         $usarPython = Funciona "python" @("-c", "import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)")
     }
     if (-not ($usarPy -or $usarPython)) {
-        Instalar-ConWinget "Python.Python.3.12" "Python 3.12"
+        Instalar-ConWinget "Python.Python.3.12" "Python 3.12" "py"
         $usarPy = Funciona "py" @("-3.12", "-c", "import sys")
         if (-not $usarPy) {
             $usarPython = Funciona "python" @("-c", "import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)")
@@ -129,38 +146,67 @@ try {
     Ejecutar $python @("-m", "pip", "install", "-e", ".") "instalar los paquetes del estudio"
     Ok "Paquetes instalados."
 
-    # 4. GPU NVIDIA (opcional) ------------------------------------------------
+    # 4. GPU NVIDIA (opcional; si algo falla se sigue con la CPU) ---------------
     Paso "Tarjeta gráfica NVIDIA"
     if (Get-Command nvidia-smi -ErrorAction SilentlyContinue) {
-        Write-Host "    Se ha detectado una GPU NVIDIA: se instalan las librerías CUDA para transcribir más rápido."
-        Ejecutar $python @("-m", "pip", "install", "nvidia-cublas-cu12", "nvidia-cudnn-cu12") "instalar las librerías CUDA"
-        Ejecutar $python @("-c", "from faster_whisper.utils import download_model; download_model('medium')") "descargar el modelo Whisper medium"
-        $prueba = Join-Path $env:TEMP "estudio_prueba_gpu.py"
-        $codigoPrueba = @'
-import math, struct, sys, tempfile, wave, os
+        Write-Host "    Se ha detectado una GPU NVIDIA: se prueba para transcribir más rápido."
+        $gpuOk = $false
+        Write-Host "    Instalando las librerías CUDA (más de 1 GB; puede tardar varios minutos sin mostrar nada)..."
+        if (-not (Funciona $python @("-m", "pip", "install", "nvidia-cublas-cu12", "nvidia-cudnn-cu12"))) {
+            Aviso "No se pudieron instalar las librerías CUDA; se usará el procesador (CPU)."
+        }
+        else {
+            # Prueba con el modelo small (el de la CPU, se descarga igualmente) antes de bajar medium.
+            $prueba = Join-Path $env:TEMP "estudio_prueba_gpu.py"
+            $codigoPrueba = @'
+import math, os, struct, sys, tempfile, wave
+from estudio.analisis import registrar_dlls_nvidia
+registrar_dlls_nvidia()
 from faster_whisper import WhisperModel
 ruta = os.path.join(tempfile.gettempdir(), "estudio_prueba_gpu.wav")
 with wave.open(ruta, "wb") as w:
     w.setnchannels(1); w.setsampwidth(2); w.setframerate(16000)
     w.writeframes(b"".join(struct.pack("<h", int(8000 * math.sin(2 * math.pi * 440 * i / 16000))) for i in range(16000)))
-modelo = WhisperModel("medium", device="cuda", compute_type="float16")
+modelo = WhisperModel(sys.argv[1], device="cuda", compute_type="float16")
 segmentos, _ = modelo.transcribe(ruta, language="es", vad_filter=False)
 list(segmentos)
 print("GPU OK")
 '@
-        [IO.File]::WriteAllText($prueba, $codigoPrueba, (New-Object System.Text.UTF8Encoding($false)))
-        if (Funciona $python @($prueba)) {
+            [IO.File]::WriteAllText($prueba, $codigoPrueba, (New-Object System.Text.UTF8Encoding($false)))
+            if (Funciona $python @($prueba, "small")) {
+                Write-Host "    La GPU funciona. Descargando el modelo Whisper medium (más preciso)..."
+                if (Funciona $python @("-c", "from faster_whisper.utils import download_model; download_model('medium')")) {
+                    $gpuOk = $true
+                }
+                else {
+                    Aviso "No se pudo descargar el modelo medium; se usará el procesador (CPU)."
+                }
+            }
+            else {
+                Aviso "La GPU no ha funcionado con Whisper; se usará el procesador (CPU)."
+                Aviso "Actualizar el controlador de NVIDIA y volver a ejecutar .\instalar.ps1 puede solucionarlo."
+            }
+            Remove-Item $prueba -ErrorAction SilentlyContinue
+        }
+        if ($gpuOk) {
             $config = Leer-Config
-            $config.whisper.dispositivo = "cuda"
-            $config.whisper.modelo = "medium"
-            Guardar-Config $config
-            Ok "La GPU funciona: config.json usa ahora dispositivo ""cuda"" y modelo ""medium""."
+            if ($config.whisper.dispositivo -ne "cuda" -or $config.whisper.modelo -ne "medium") {
+                $config.whisper.dispositivo = "cuda"
+                $config.whisper.modelo = "medium"
+                Guardar-Config $config
+            }
+            Ok "config.json usa la GPU: dispositivo ""cuda"" y modelo ""medium""."
         }
         else {
-            Aviso "La GPU no ha funcionado con Whisper; se seguirá usando el procesador (CPU)."
-            Aviso "Actualizar el controlador de NVIDIA y volver a ejecutar .\instalar.ps1 puede solucionarlo."
+            $config = Leer-Config
+            if ($config.whisper.dispositivo -eq "cuda") {
+                # Una instalación anterior activó la GPU y ya no funciona: volver a la CPU.
+                $config.whisper.dispositivo = "cpu"
+                $config.whisper.modelo = "small"
+                Guardar-Config $config
+                Aviso "config.json vuelve a usar el procesador (CPU) con el modelo small."
+            }
         }
-        Remove-Item $prueba -ErrorAction SilentlyContinue
     }
     else {
         Ok "No hay GPU NVIDIA: se usará el procesador (CPU)."

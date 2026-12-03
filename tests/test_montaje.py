@@ -162,6 +162,19 @@ def test_ajustar_locucion():
     assert t.salida == pytest.approx(1.48)
 
 
+def test_ajustar_es_idempotente():
+    a = {"E01_T02": {"duracion": 3.0, "palabras": [
+        {"texto": "hola", "inicio": 1.0, "fin": 1.4, "prob": 0.9},
+        {"texto": "amigos", "inicio": 1.43, "fin": 1.8, "prob": 0.9}]}}
+    m = _mont([Corte("E01_T02", 1.5, 2.5), Corte("E01_T02", 0.2, 1.2)])
+    una = ajustar_a_palabras(m, a)
+    dos = ajustar_a_palabras(una, a)
+    c1, c2 = una.versiones["completa"].cortes
+    assert c1.entrada == pytest.approx(1.4)   # no entra en "hola" (a 0,03 s)
+    assert c2.salida == pytest.approx(1.43)   # no entra en "amigos"
+    assert dos == una
+
+
 def test_json_malformado(pieza):
     (pieza.trabajo / "montaje.json").write_text('{\n "version": 1,\n "versiones": {\n', encoding="utf-8")
     with pytest.raises(MontajeInvalido) as e:
