@@ -60,8 +60,19 @@ def registrar_dlls_nvidia(raices: list[Path] | None = None) -> list[Path]:
     return agregadas
 
 
+_ERROR_GPU = re.compile(r"cuda|cudnn|cublas|out of memory|\bgpu\b", re.IGNORECASE)
+MODELO_RESERVA = "small"
+
+
+def _es_error_gpu(e: BaseException) -> bool:
+    return bool(_ERROR_GPU.search(f"{type(e).__name__}: {e}"))
+
+
 class TranscriptorWhisper:
-    """faster-whisper; el modelo se importa y carga la primera vez que se usa."""
+    """faster-whisper; el modelo se importa y carga la primera vez que se usa.
+
+    Si la GPU falla (sin memoria, CUDA/cuDNN ausentes o rotos) al cargar o al
+    transcribir, se pasa a CPU con el modelo «small» en int8 y se sigue."""
 
     def __init__(self, modelo: str, dispositivo: str):
         self.nombre_modelo = modelo
@@ -78,7 +89,15 @@ class TranscriptorWhisper:
                                         compute_type=tipo)
         return self._modelo
 
-    def transcribir(self, audio: Path) -> list[Palabra]:
+    def _pasar_a_cpu(self, e: BaseException) -> None:
+        print(f"Aviso: la GPU no pudo transcribir ({type(e).__name__}: "
+              f"{str(e).strip()[:200]}). Se sigue en CPU con el modelo "
+              f"«{MODELO_RESERVA}» (más lento).", flush=True)
+        self._modelo = None
+        self.dispositivo = "cpu"
+        self.nombre_modelo = MODELO_RESERVA
+
+    def _transcribir(self, audio: Path) -> list[Palabra]:
         segmentos, _ = self._cargar().transcribe(
             str(audio), language="es", word_timestamps=True, vad_filter=True)
         palabras = []
@@ -88,6 +107,15 @@ class TranscriptorWhisper:
                                         round(p.end, 3), round(p.probability, 3)))
         return palabras
 
+    def transcribir(self, audio: Path) -> list[Palabra]:
+        try:
+            return self._transcribir(audio)
+        except Exception as e:  # noqa: BLE001 - se filtra por el mensaje
+            if self.dispositivo == "cpu" or not _es_error_gpu(e):
+                raise
+            self._pasar_a_cpu(e)
+            return self._transcribir(audio)
+
 
 def _vigente(salida: Path, origen: Path) -> bool:
     try:
@@ -96,23 +124,55 @@ def _vigente(salida: Path, origen: Path) -> bool:
         return False
 
 
-def _leer(json_ruta: Path) -> dict:
-    return json.loads(json_ruta.read_text(encoding="utf-8"))
+def _parcial(pieza: Pieza, destino: Path) -> Path:
+    """Archivo temporal junto a `destino` (x.parcial.json): si la sesión se corta a
+    medias nunca queda un archivo final incompleto que parezca vigente."""
+    return ruta_escribible(pieza, destino.with_name(f"{destino.stem}.parcial{destino.suffix}"))
+
+
+def _es_parcial(ruta: Path) -> bool:
+    return ".parcial." in ruta.name
+
+
+def _leer(json_ruta: Path) -> dict | None:
+    """JSON de análisis, o None si no existe o está dañado (se rehace)."""
+    try:
+        datos = json.loads(json_ruta.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        return None
+    if not isinstance(datos, dict) or not isinstance(datos.get("id"), str):
+        return None
+    return datos
 
 
 def _escribir(pieza: Pieza, destino: Path, datos: dict) -> None:
     destino = ruta_escribible(pieza, destino)
     destino.parent.mkdir(parents=True, exist_ok=True)
-    destino.write_text(json.dumps(datos, ensure_ascii=False, indent=2),
-                       encoding="utf-8")
+    parcial = _parcial(pieza, destino)
+    try:
+        parcial.write_text(json.dumps(datos, ensure_ascii=False, indent=2),
+                           encoding="utf-8")
+        parcial.replace(destino)
+    finally:
+        parcial.unlink(missing_ok=True)
+
+
+def _ffmpeg_atomico(pieza: Pieza, args: list, destino: Path) -> None:
+    """Ejecuta ffmpeg escribiendo en un .parcial y lo renombra al terminar."""
+    parcial = _parcial(pieza, destino)
+    try:
+        ffmpeg.ejecutar([*args, parcial])
+        parcial.replace(destino)
+    finally:
+        parcial.unlink(missing_ok=True)
 
 
 def _extraer_wav(pieza: Pieza, fuente: Path, nombre: str) -> Path:
     destino = ruta_escribible(pieza, pieza.trabajo / "audio" / f"{nombre}.wav")
     destino.parent.mkdir(parents=True, exist_ok=True)
     if not _vigente(destino, fuente):
-        ffmpeg.ejecutar(["-i", fuente, "-vn", "-ac", "1", "-ar", "16000",
-                         "-c:a", "pcm_s16le", destino])
+        _ffmpeg_atomico(pieza, ["-i", fuente, "-vn", "-ac", "1", "-ar", "16000",
+                                "-c:a", "pcm_s16le"], destino)
     return destino
 
 
@@ -165,9 +225,9 @@ def extraer_fotogramas(pieza: Pieza, video: Path, clip_id: str,
     for t in tiempos:
         destino = ruta_escribible(pieza, carpeta / f"t_{t:.2f}.jpg")
         if not _vigente(destino, video):
-            ffmpeg.ejecutar(["-ss", f"{t:.3f}", "-i", video, "-frames:v", "1",
-                             "-vf", f"scale='min({ANCHO_FOTOGRAMA},iw)':-2",
-                             "-q:v", "3", destino])
+            _ffmpeg_atomico(pieza, ["-ss", f"{t:.3f}", "-i", video, "-frames:v", "1",
+                                    "-vf", f"scale='min({ANCHO_FOTOGRAMA},iw)':-2",
+                                    "-q:v", "3"], destino)
         if destino.exists():
             res.append({"t": t, "ruta": destino.relative_to(
                 pieza.raiz.resolve()).as_posix()})
@@ -191,7 +251,9 @@ def analizar_clip(pieza: Pieza, clip: Clip, transcriptor: Transcriptor) -> dict:
     cam = clip.camaras[clip.referencia]
     salida = pieza.trabajo / "analisis" / f"{clip.id}.json"
     if _vigente(salida, cam.ruta):
-        return _leer(salida)
+        previo = _leer(salida)
+        if previo is not None and previo["id"] == clip.id:
+            return previo
     audio = cam.normalizado or cam.ruta
     video = cam.proxy or cam.normalizado or cam.ruta
     datos = _base(pieza, clip.id, audio, cam.duracion, transcriptor, clip.id)
@@ -204,17 +266,28 @@ def analizar_clip(pieza: Pieza, clip: Clip, transcriptor: Transcriptor) -> dict:
     return datos
 
 
+def nombre_locucion(id_: str) -> str:
+    """Nombre de archivo (sin extensión) para el análisis de una locución, a partir de su
+    id completo con extensión y subcarpetas: «locucion/vo.wav» → «locucion_vo_wav».
+    Así vo.wav y vo.mp3 (o a/vo.wav y b/vo.wav) no se pisan."""
+    base = id_[len("locucion/"):] if id_.startswith("locucion/") else id_
+    return "locucion_" + re.sub(r"[^\w-]", "_", base, flags=re.ASCII)
+
+
 def analizar_audio(pieza: Pieza, ruta: Path, transcriptor: Transcriptor) -> dict:
     ruta = Path(ruta)
-    salida = pieza.trabajo / "analisis" / f"locucion_{ruta.stem}.json"
-    if _vigente(salida, ruta):
-        return _leer(salida)
     try:
         id_ = ruta.resolve().relative_to(pieza.raiz.resolve()).as_posix()
     except ValueError:
         id_ = ruta.name
+    nombre = nombre_locucion(id_)
+    salida = pieza.trabajo / "analisis" / f"{nombre}.json"
+    if _vigente(salida, ruta):
+        previo = _leer(salida)
+        if previo is not None and previo["id"] == id_:
+            return previo
     duracion = float(ffmpeg.sondear(ruta)["format"]["duration"])
-    datos = _base(pieza, id_, ruta, duracion, transcriptor, f"locucion_{ruta.stem}")
+    datos = _base(pieza, id_, ruta, duracion, transcriptor, nombre)
     _escribir(pieza, salida, datos)
     return datos
 
@@ -232,6 +305,12 @@ def cargar_analisis(pieza: Pieza) -> dict[str, dict]:
         return {}
     out = {}
     for f in sorted(carpeta.glob("*.json")):
+        if _es_parcial(f):
+            continue  # restos de una sesión cortada
         d = _leer(f)
+        if d is None:
+            print(f"Aviso: el análisis {f.name} está dañado y se ignora; "
+                  f"ejecuta «preparar» para rehacerlo.")
+            continue
         out[d["id"]] = d
     return out

@@ -90,7 +90,7 @@ def test_audio_y_pieza(tmp):
     assert ids == {"E01_T01", "locucion/vo.wav"}
     vo = next(d for d in res if d["id"] == "locucion/vo.wav")
     assert "planos" not in vo and "fotogramas" not in vo
-    assert (pieza.trabajo / "analisis" / "locucion_vo.json").exists()
+    assert (pieza.trabajo / "analisis" / "locucion_vo_wav.json").exists()
     assert set(cargar_analisis(pieza)) == ids
     n = len(tr.llamadas)
     analizar_pieza(pieza, inv, tr)
@@ -121,3 +121,82 @@ def test_registrar_dlls_nvidia(tmp_path, monkeypatch):
     assert llamadas == [str(d) for d in esperado]
     assert os.environ["PATH"].endswith("original")
     assert str(esperado[0]) in os.environ["PATH"]
+
+
+def test_json_danado_y_parciales_no_rompen(tmp, capsys):
+    """Una sesión cortada a medias: JSON truncado y restos .parcial → se reanaliza."""
+    pieza, inv = _preparar(tmp)
+    tr = TranscriptorFalso()
+    analizar_clip(pieza, inv.clips[0], tr)
+    ruta = pieza.trabajo / "analisis" / "E01_T01.json"
+    ruta.write_text(ruta.read_text(encoding="utf-8")[:40], encoding="utf-8")  # truncado
+    (pieza.trabajo / "analisis" / "E01_T01.parcial.json").write_text("{", encoding="utf-8")
+    (pieza.trabajo / "audio" / "E01_T01.parcial.wav").write_bytes(b"RIFF")
+    assert cargar_analisis(pieza) == {}
+    assert "dañado" in capsys.readouterr().out
+    r = analizar_clip(pieza, inv.clips[0], tr)
+    assert len(tr.llamadas) == 2 and r["texto"] == "hola mundo"
+    assert set(cargar_analisis(pieza)) == {"E01_T01"}
+
+
+def test_wav_interrumpido_no_queda_como_vigente(tmp, monkeypatch):
+    pieza, inv = _preparar(tmp)
+    original = modulo.ffmpeg.ejecutar
+
+    def corta(args, cwd=None):
+        original(args, cwd)          # escribe el archivo... y la sesión se corta
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(modulo.ffmpeg, "ejecutar", corta)
+    try:
+        analizar_clip(pieza, inv.clips[0], TranscriptorFalso())
+    except KeyboardInterrupt:
+        pass
+    assert not list((pieza.trabajo / "audio").glob("*.wav"))
+
+
+def test_locuciones_mismo_nombre_no_se_pisan(tmp):
+    pieza, inv = _preparar(tmp)
+    crear_toma(pieza.bruto / "x.mp4", 160, 90, 2.0)
+    ejecutar(["-i", pieza.bruto / "x.mp4", "-vn", pieza.locucion / "vo.wav"])
+    ejecutar(["-i", pieza.bruto / "x.mp4", "-vn", "-t", "1", pieza.locucion / "vo.mp3"])
+    inv = normalizar(pieza, crear_inventario(pieza, Config(proyectos=tmp)))
+    analizar_pieza(pieza, inv, TranscriptorFalso())
+    assert (pieza.trabajo / "analisis" / "locucion_vo_wav.json").is_file()
+    assert (pieza.trabajo / "analisis" / "locucion_vo_mp3.json").is_file()
+    assert {"locucion/vo.wav", "locucion/vo.mp3"} <= set(cargar_analisis(pieza))
+
+
+class _ModeloFalso:
+    creados = []
+
+    def __init__(self, nombre, device, compute_type):
+        _ModeloFalso.creados.append((nombre, device, compute_type))
+        if device == "cuda":
+            raise RuntimeError("CUDA failed with error out of memory")
+
+    def transcribe(self, audio, **kw):
+        palabra = type("W", (), {"word": " hola", "start": 0.1, "end": 0.4,
+                                 "probability": 0.9})
+        return [type("S", (), {"words": [palabra]})], None
+
+
+def test_whisper_gpu_sin_memoria_pasa_a_cpu(monkeypatch, capsys, tmp):
+    import sys
+    import types
+    falso = types.ModuleType("faster_whisper")
+    falso.WhisperModel = _ModeloFalso
+    monkeypatch.setitem(sys.modules, "faster_whisper", falso)
+    _ModeloFalso.creados = []
+    t = modulo.TranscriptorWhisper("large-v3", "cuda")
+    palabras = t.transcribir(tmp / "a.wav")
+    assert [p.texto for p in palabras] == ["hola"]
+    assert _ModeloFalso.creados == [("large-v3", "cuda", "float16"), ("small", "cpu", "int8")]
+    assert "CPU" in capsys.readouterr().out
+    # otros errores no se ocultan
+    t2 = modulo.TranscriptorWhisper("small", "cpu")
+    monkeypatch.setattr(_ModeloFalso, "transcribe",
+                        lambda self, a, **kw: (_ for _ in ()).throw(ValueError("x")))
+    import pytest
+    with pytest.raises(ValueError):
+        t2.transcribir(tmp / "a.wav")

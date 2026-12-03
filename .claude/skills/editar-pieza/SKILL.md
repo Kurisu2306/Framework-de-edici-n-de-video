@@ -47,7 +47,7 @@ sesión anterior, revísalo con los mismos criterios y continúa desde el paso q
    ambiente…).
 2. `_trabajo/inventario.json`: clips (`id` = `E01_T02`), cámaras (`horizontal`,
    `vertical`), duraciones, cámara de `referencia`, locuciones y música.
-3. `_trabajo/analisis/<clip>.json` (y `locucion_<nombre>.json`): `palabras` con
+3. `_trabajo/analisis/<clip>.json` (y `locucion_<archivo>.json`, p. ej. `locucion_vo_wav.json` para `locucion/vo.wav`): `palabras` con
    `inicio`/`fin`/`prob`, `texto`, `silencios`, `planos`, `fotogramas` (`t`, `ruta`
    relativa a la pieza). Los tiempos son de la cámara de referencia.
 4. **Mira los fotogramas** (`_trabajo/fotogramas/<clip>/t_*.jpg`, abre los JPG con Read)
