@@ -76,3 +76,36 @@ def test_crear_pieza_estructura(tmp_path):
     assert sorted(f.name for f in p.bruto.iterdir()) == [
         f"E0{e}_T0{t}_{c}.mp4" for e in (1, 2) for t in (1, 2) for c in "HV"]
     assert "ESCENA 2" in p.guion().read_text(encoding="utf-8")
+
+
+def _leer_wav(ruta):
+    import wave
+    import numpy as np
+    with wave.open(str(ruta), "rb") as w:
+        return np.frombuffer(w.readframes(w.getnframes()), dtype="<i2").astype(float)
+
+
+@pytest.mark.parametrize("d", [0.5, 1.0, -0.3, 0.1234567, -0.5, 0.42, -1.3])
+def test_desfase_es_desplazamiento_puro(tmp_path, d):
+    import numpy as np
+    from sinteticos import TASA, _audio_rafagas
+    _audio_rafagas(tmp_path / "a0.wav", 4.0, 7, 0.0)
+    _audio_rafagas(tmp_path / "ad.wav", 4.0, 7, d)
+    a0, ad = _leer_wav(tmp_path / "a0.wav"), _leer_wav(tmp_path / "ad.wav")
+    s = round(d * TASA)
+    if s >= 0:
+        x, y = a0[:len(a0) - s], ad[s:]
+    else:
+        x, y = a0[-s:], ad[:len(ad) + s]
+    assert np.corrcoef(x, y)[0, 1] > 0.99
+    # sample-accurate: un desvío de 1 muestra rompe la correlación
+    assert np.corrcoef(x[1:], y[:-1])[0, 1] < 0.5
+
+
+def test_semillas_distintas(tmp_path):
+    import numpy as np
+    from sinteticos import _audio_rafagas
+    _audio_rafagas(tmp_path / "a.wav", 4.0, 1, 0.0)
+    _audio_rafagas(tmp_path / "b.wav", 4.0, 2, 0.0)
+    a, b = _leer_wav(tmp_path / "a.wav"), _leer_wav(tmp_path / "b.wav")
+    assert abs(np.corrcoef(a, b)[0, 1]) < 0.3

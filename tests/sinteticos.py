@@ -13,24 +13,27 @@ TASA = 48000
 
 
 def _audio_rafagas(ruta_wav: Path, duracion: float, semilla: int, desfase: float):
-    """Ráfagas de ruido blanco en tiempos pseudoaleatorios deterministas por semilla.
+    """Ráfagas de ruido blanco deterministas por semilla.
 
-    El patrón se calcula sobre la línea de tiempo del evento; `desfase` lo
-    desplaza hacia adelante (silencio al inicio) o hacia atrás (se recorta).
+    El patrón se genera sobre la línea de tiempo sin desplazar (el consumo del
+    RNG no depende de `desfase`); luego se desplaza un número entero de
+    muestras: salida[i] = base[i - s], con s = round(desfase * TASA).
     """
     rng = random.Random(semilla)
-    total = int(duracion * TASA)
-    muestras = [0] * total
+    s = round(desfase * TASA)
+    largo_base = int((duracion + abs(desfase) + 1) * TASA)
+    base = [0] * largo_base
     t = 0.3 + rng.random() * 0.3
-    limite = duracion + max(0.0, -desfase) + 1
-    while t < limite:
+    while t < largo_base / TASA:
         largo = 0.05 + rng.random() * 0.15
         amp = 12000 + rng.randint(0, 12000)
-        ini = int((t + desfase) * TASA)
-        fin = int((t + desfase + largo) * TASA)
-        for i in range(max(ini, 0), min(fin, total)):
-            muestras[i] = rng.randint(-amp, amp)
+        ini = int(t * TASA)
+        fin = int((t + largo) * TASA)
+        for i in range(ini, min(fin, largo_base)):
+            base[i] = rng.randint(-amp, amp)
         t += largo + 0.15 + rng.random() * 0.5
+    total = int(duracion * TASA)
+    muestras = [base[i - s] if 0 <= i - s < largo_base else 0 for i in range(total)]
     with wave.open(str(ruta_wav), "wb") as w:
         w.setnchannels(1)
         w.setsampwidth(2)

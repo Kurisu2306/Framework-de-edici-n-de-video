@@ -26,7 +26,7 @@ def sondear(ruta: Path) -> dict:
 
 def ejecutar(args: list[str], cwd: Path | None = None) -> subprocess.CompletedProcess:
     """Ejecuta ffmpeg con `args` (sin el ejecutable). Lanza ErrorFFmpeg si falla."""
-    cmd = ["ffmpeg", "-hide_banner", "-y", *[str(a) for a in args]]
+    cmd = ["ffmpeg", "-nostdin", "-hide_banner", "-y", *[str(a) for a in args]]
     try:
         r = subprocess.run(cmd, cwd=str(cwd) if cwd else None,
                            capture_output=True, text=True,
