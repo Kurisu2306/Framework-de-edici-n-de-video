@@ -1,0 +1,27 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(./estudio:*)",
+      "Bash(./estudio.cmd:*)",
+      "Bash(estudio.cmd:*)",
+      "Bash(.venv/Scripts/python.exe -m estudio:*)",
+      "PowerShell(.\\estudio.cmd:*)",
+      "Read",
+      "Edit(Proyectos/**/_trabajo/**)",
+      "Write(Proyectos/**/_trabajo/**)",
+      "Edit(Proyectos/**/INFORME.md)",
+      "Write(Proyectos/**/INFORME.md)"
+    ],
+    "deny": [
+      "Edit(Proyectos/**/bruto/**)",
+      "Write(Proyectos/**/bruto/**)",
+      "Edit(Proyectos/**/locucion/**)",
+      "Write(Proyectos/**/locucion/**)",
+      "Edit(Proyectos/**/musica/**)",
+      "Write(Proyectos/**/musica/**)",
+      "Edit(Proyectos/*/guion.*)",
+      "Write(Proyectos/*/guion.*)",
+      "Bash(git push:*)"
+    ]
+  }
+}
