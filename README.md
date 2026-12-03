@@ -60,7 +60,7 @@ Copia en la carpeta **`Marca\`** del estudio:
 Los colores, la posición del logo y el estilo de los subtítulos se cambian en
 `Marca\marca.json`. Todo está explicado en [`Marca/README.md`](Marca/README.md).
 
-Para comprobar que todo está bien: `.\comprobar.ps1` (todo con ✔).
+Para comprobar que todo está bien: `.\comprobar.cmd` (todo con ✔).
 
 ## 4. Abrir el estudio
 
@@ -195,11 +195,11 @@ se queja de `config.json`, ejecuta antes
 - **"No está instalado el entorno"** o falta FFmpeg/Whisper → en la carpeta del
   estudio, ejecuta `.\instalar.cmd`.
 - **Faltan las cortinillas / el logo** → copia los archivos en `Marca\` con esos
-  nombres exactos y ejecuta `.\comprobar.ps1`.
+  nombres exactos y ejecuta `.\comprobar.cmd`.
 - **"Queda poco espacio en el disco"** → el estudio necesita unas 3 veces el tamaño del
   material en bruto libre (copias de trabajo y renders). Libera espacio o borra la
   carpeta `_trabajo\` de piezas ya entregadas (se puede regenerar).
-- **Vídeos de iPhone con colores lavados** → son vídeos HDR; `.\comprobar.ps1` indica si
+- **Vídeos de iPhone con colores lavados** → son vídeos HDR; `.\comprobar.cmd` indica si
   tu FFmpeg puede convertirlos (zscale). Si no, vuelve a ejecutar `.\instalar.cmd`.
 - **Un vídeo no se usa** → revisa que su nombre tenga escena y toma; el `INFORME.md`
   lista los archivos que no se pudieron clasificar.

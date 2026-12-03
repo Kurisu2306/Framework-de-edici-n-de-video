@@ -261,7 +261,7 @@ print("GPU OK")
     else {
         Write-Host ""
         Aviso "Instalación terminada, pero falta algo (marcado con una X arriba)."
-        Aviso "Si solo faltan archivos de Marca (logo y cortinillas), cópialos en la carpeta Marca y ejecuta .\comprobar.ps1"
+        Aviso "Si solo faltan archivos de Marca (logo y cortinillas), cópialos en la carpeta Marca y ejecuta comprobar.cmd"
     }
 }
 catch {
