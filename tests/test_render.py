@@ -1,5 +1,6 @@
 """Render de entregables (pieza sintética, sin red)."""
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -14,7 +15,9 @@ from estudio.ffmpeg import ejecutar, sondear
 from estudio.inventario import crear_inventario
 from estudio.montaje import Corte, Montaje, Musica, TramoLocucion, VersionMontaje
 from estudio.normalizar import fps_salida, normalizar
-from estudio.render import FORMATOS, camara_para, render_entregable, render_todo
+from estudio.montaje import guardar_montaje
+from estudio.render import (FORMATOS, camara_para, frames_cortes, render_entregable,
+                            render_todo)
 from estudio.rutas import Pieza, RutaProtegida
 from estudio.sincronizar import sincronizar
 from sinteticos import crear_marca, crear_pieza, crear_toma
@@ -214,3 +217,52 @@ def test_render_errores_claros(base):
     with pytest.raises(ValueError, match="normaliza"):
         render_entregable(pieza, inv2, sin_norm, "completa", "9x16", base["marca"], 30, destino)
     assert not destino.exists()
+
+
+def test_frames_cortes_sin_deriva():
+    v = VersionMontaje(cortes=[Corte("E01_T01", 0.0, 0.517) for _ in range(20)])
+    frames = frames_cortes(v, 30)
+    assert sum(frames) == round(20 * 0.517 * 30)
+    t = 0.0
+    for i, n in enumerate(frames):
+        t += 0.517
+        assert abs(sum(frames[:i + 1]) / 30 - t) <= 0.5 / 30 + 1e-9
+    with pytest.raises(ValueError, match="menos de un frame"):
+        frames_cortes(VersionMontaje(cortes=[Corte("E01_T01", 0.0, 0.01)]), 30)
+
+
+def test_render_tramo_fuera_de_camara(base):
+    # E02_T01 vertical va +0.42 s: 2.0–2.9 en referencia es 2.42–3.32 en la vertical (dura 3 s).
+    m = Montaje(versiones={"completa": VersionMontaje(cortes=[Corte("E02_T01", 2.0, 2.9)])})
+    destino = base["pieza"].entregables / "fuera.mp4"
+    with pytest.raises(ValueError, match=r"fuera de la cámara vertical del clip E02_T01"):
+        render_entregable(base["pieza"], base["inv"], m, "completa", "9x16",
+                          base["marca"], 30, destino)
+    assert not destino.exists()
+
+
+def test_render_regenera_subtitulos_si_montaje_cambia(base):
+    pieza = base["pieza"]
+    ruta_subs = pieza.trabajo / "subtitulos_30s.json"
+    analisis = pieza.trabajo / "analisis"
+    montaje = Montaje(versiones={"30s": _montaje_simple().versiones["completa"]})
+    try:
+        ruta_subs.write_text(json.dumps([{"texto": "viejo", "inicio": 0.1, "fin": 0.5}]),
+                             encoding="utf-8")
+        analisis.mkdir(parents=True, exist_ok=True)
+        for cid in ("E01_T01", "E02_T01"):
+            (analisis / f"{cid}.json").write_text(json.dumps(
+                {"id": cid, "palabras": [{"texto": "nuevo", "inicio": 1.0, "fin": 1.4,
+                                          "prob": 0.9}]}), encoding="utf-8")
+        ruta_m = guardar_montaje(pieza, montaje)
+        st = ruta_subs.stat()
+        os.utime(ruta_m, ns=(st.st_atime_ns, st.st_mtime_ns + 5_000_000_000))
+        render_entregable(pieza, base["inv"], montaje, "30s", "9x16", base["marca"], 30,
+                          pieza.entregables / "30s_9x16.mp4")
+        textos = [w["texto"] for w in json.loads(ruta_subs.read_text(encoding="utf-8"))]
+        assert textos == ["nuevo", "nuevo"]
+        assert "NUEVO" in (pieza.trabajo / "render" / "30s_9x16" / "subs.ass").read_text(
+            encoding="utf-8")
+    finally:
+        (pieza.trabajo / "montaje.json").unlink(missing_ok=True)
+        shutil.rmtree(analisis, ignore_errors=True)

@@ -18,7 +18,7 @@ from .normalizar import fps_salida
 from .render_audio import FORMATO_AUDIO, filtro_loudnorm, medir_loudness, mezclar
 from .rutas import Pieza, ruta_escribible
 from .subtitulos import (agrupar, cargar_subtitulos, escribir_ass, escribir_srt,
-                         generar_subtitulos, ruta_subtitulos)
+                         generar_subtitulos)
 
 FORMATOS = {"9x16": (1080, 1920, "vertical"), "4x5": (1080, 1350, "vertical"),
             "16x9": (1920, 1080, "horizontal")}
@@ -74,16 +74,32 @@ def _duracion_video(ruta: Path) -> float:
 
 
 def _palabras_version(pieza: Pieza, nombre: str, version: VersionMontaje) -> list[Palabra]:
-    ruta = ruta_subtitulos(pieza, nombre)
-    if not ruta.exists():
-        ruta = generar_subtitulos(pieza, nombre, version, cargar_analisis(pieza))
-    return cargar_subtitulos(ruta)
+    """Subtítulos de la versión. generar_subtitulos conserva el JSON si es más nuevo que
+    montaje.json (correcciones a mano) y lo regenera si el montaje cambió después."""
+    return cargar_subtitulos(generar_subtitulos(pieza, nombre, version, cargar_analisis(pieza)))
 
 
-def _plan_cortes(inv: Inventario, version: VersionMontaje, formato: str) -> list[dict]:
+def frames_cortes(version: VersionMontaje, fps: int) -> list[int]:
+    """Frames por corte con bordes acumulados redondeados: el error frente a la línea de
+    tiempo del montaje nunca supera medio frame, aunque haya muchos cortes."""
+    frames, t = [], 0.0
+    for i, c in enumerate(version.cortes, 1):
+        ini = t
+        t += c.salida - c.entrada
+        n = round(t * fps) - round(ini * fps)
+        if n < 1:
+            raise ValueError(f"Corte {i} ({c.clip}): dura {c.salida - c.entrada:.3f} s, "
+                             f"menos de un frame a {fps} fps. Alárgalo o quítalo.")
+        frames.append(n)
+    return frames
+
+
+def _plan_cortes(inv: Inventario, version: VersionMontaje, formato: str,
+                 fps: int) -> list[dict]:
     clips = {c.id: c for c in inv.clips}
+    tol = 1.0 / fps
     plan = []
-    for i, corte in enumerate(version.cortes, 1):
+    for i, (corte, n) in enumerate(zip(version.cortes, frames_cortes(version, fps)), 1):
         clip = clips.get(corte.clip)
         if clip is None:
             raise ValueError(f"Corte {i}: el clip {corte.clip} no existe en el inventario.")
@@ -92,8 +108,14 @@ def _plan_cortes(inv: Inventario, version: VersionMontaje, formato: str) -> list
         if norm is None or not Path(norm).exists():
             raise ValueError(f"El clip {clip.id} ({orient}) no está normalizado. "
                              f"Ejecuta la normalización antes de renderizar.")
+        desfase = clip.desfases.get(orient, 0.0)
+        ini, fin = corte.entrada + desfase, corte.salida + desfase
+        dur = clip.camaras[orient].duracion
+        if ini < -tol or fin > dur + tol:
+            raise ValueError(f"Corte {i}: el tramo [{ini:.2f}, {fin:.2f}] s queda fuera de la "
+                             f"cámara {orient} del clip {clip.id} (dura {dur:.2f} s).")
         plan.append({"corte": corte, "fuente": Path(norm), "modo": modo,
-                     "desfase": clip.desfases.get(orient, 0.0)})
+                     "desfase": desfase, "frames": n})
     return plan
 
 
@@ -103,7 +125,7 @@ def _segmentos(plan: list[dict], ancho: int, alto: int, fps: int, trabajo: Path)
     lista_v, lista_a = [], []
     for i, p in enumerate(plan):
         c = p["corte"]
-        n = max(1, round((c.salida - c.entrada) * fps))
+        n = p["frames"]
         d = n / fps
         inicio = max(0.0, c.entrada + p["desfase"])
         args = ["-ss", f"{inicio:.6f}", "-i", p["fuente"]]
@@ -185,7 +207,7 @@ def render_entregable(pieza: Pieza, inv: Inventario, montaje: Montaje, nombre_ve
     if cortinilla is None or not Path(cortinilla).is_file():
         raise ValueError(f"Falta la cortinilla {orient_formato} de la marca "
                          f"(cortinilla_{orient_formato}.mp4): es obligatoria.")
-    plan = _plan_cortes(inv, version, formato)
+    plan = _plan_cortes(inv, version, formato, fps)
 
     trabajo = ruta_escribible(pieza, pieza.trabajo / "render" / f"{nombre_version}_{formato}")
     if trabajo.exists():
