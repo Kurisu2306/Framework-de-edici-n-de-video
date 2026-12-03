@@ -30,12 +30,42 @@ def leer_texto(ruta: Path) -> str:
         except UnicodeDecodeError:
             return datos.decode("cp1252")
     if extension == ".docx":
-        from docx import Document
-        return "\n".join(p.text for p in Document(str(ruta)).paragraphs)
+        return _texto_docx(ruta)
     if extension == ".pdf":
         from pypdf import PdfReader
         return "\n".join(p.extract_text() or "" for p in PdfReader(str(ruta)).pages)
     raise ValueError(f"Formato de guion no soportado: {ruta.name} (use txt, md, docx o pdf)")
+
+
+def _texto_docx(ruta: Path) -> str:
+    """Párrafos y tablas en el orden del documento. Las tablas (guiones a dos columnas
+    AUDIO | VIDEO) se leen fila a fila; cada celda en sus propias líneas y las celdas
+    combinadas una sola vez."""
+    from docx import Document
+    from docx.table import Table
+    from docx.text.paragraph import Paragraph
+    doc = Document(str(ruta))
+    lineas: list[str] = []
+
+    def tabla(t: Table) -> None:
+        for fila in t.rows:
+            vistas: list = []
+            for celda in fila.cells:
+                if any(celda._tc is v for v in vistas):
+                    continue
+                vistas.append(celda._tc)
+                bloque(celda._tc, celda)
+
+    def bloque(elemento, padre) -> None:
+        for hijo in elemento.iterchildren():
+            etiqueta = hijo.tag.rsplit("}", 1)[-1]
+            if etiqueta == "p":
+                lineas.append(Paragraph(hijo, padre).text)
+            elif etiqueta == "tbl":
+                tabla(Table(hijo, padre))
+
+    bloque(doc.element.body, doc)
+    return "\n".join(lineas)
 
 
 def _cabecera(linea: str, patron: re.Pattern[str]) -> tuple[str, str] | None:
@@ -74,7 +104,8 @@ def procesar_guion(pieza: Pieza) -> list[EscenaGuion]:
     guion = pieza.guion()
     if guion is None:
         raise FileNotFoundError(
-            f"No hay guion en {pieza.raiz} (se esperaba guion.txt, guion.md, guion.docx o guion.pdf)")
+            f"No hay guion en {pieza.raiz} (se esperaba un archivo que empiece por «guion»: "
+            f"guion.txt, guion.md, guion.docx o guion.pdf)")
     escenas = dividir_escenas(leer_texto(guion))
     destino = ruta_escribible(pieza, pieza.trabajo / "guion.json")
     destino.parent.mkdir(parents=True, exist_ok=True)

@@ -115,3 +115,62 @@ def test_lineas_numeradas_en_cuerpo_no_dividen():
     assert "2024 - ventas récord" in escenas[0].texto
     assert "1) beneficio" in escenas[0].texto
     assert escenas[1].texto == "fin"
+
+
+def test_leer_docx_con_tabla_audio_video(tmp):
+    """Guion a dos columnas (AUDIO | VIDEO) en una tabla de Word, en orden del documento."""
+    ruta = tmp / "guion.docx"
+    doc = Document()
+    doc.add_paragraph("Anuncio SolPlus")
+    tabla = doc.add_table(rows=3, cols=2)
+    for fila, (audio, video) in enumerate([("AUDIO", "VIDEO"),
+                                           ("ESCENA 1 – Gancho\n¿Te proteges bien?", "Playa"),
+                                           ("ESCENA 2\nPídelo hoy", "Bote en la toalla")]):
+        tabla.cell(fila, 0).text = audio
+        tabla.cell(fila, 1).text = video
+    doc.add_paragraph("Fin del guion")
+    doc.save(str(ruta))
+    texto = leer_texto(ruta)
+    assert texto.splitlines() == ["Anuncio SolPlus", "AUDIO", "VIDEO", "ESCENA 1 – Gancho",
+                                  "¿Te proteges bien?", "Playa", "ESCENA 2", "Pídelo hoy",
+                                  "Bote en la toalla", "Fin del guion"]
+    escenas = dividir_escenas(texto)
+    assert [e.numero for e in escenas] == ["1", "2"]
+    assert "¿Te proteges bien?" in escenas[0].texto
+
+
+def test_leer_docx_celdas_combinadas_una_vez(tmp):
+    ruta = tmp / "g.docx"
+    doc = Document()
+    tabla = doc.add_table(rows=1, cols=2)
+    tabla.cell(0, 0).merge(tabla.cell(0, 1)).text = "ESCENA 1 – todo junto"
+    doc.save(str(ruta))
+    assert leer_texto(ruta) == "ESCENA 1 – todo junto"
+
+
+@pytest.mark.parametrize("nombres,esperado,aviso", [
+    (["Guion.docx"], "Guion.docx", False),
+    (["GUIÓN_v3_final.docx"], "GUIÓN_v3_final.docx", False),
+    (["guion_v2.pdf", "guion.txt"], "guion.txt", False),
+    (["Guión anuncio.pdf", "guion v2.docx"], "Guión anuncio.pdf", True),
+    (["guion.json", "notas.txt", "~$guion.docx"], None, False),
+])
+def test_buscar_guion(tmp, nombres, esperado, aviso):
+    from estudio.rutas import buscar_guion, ruta_escribible, RutaProtegida
+    pieza = Pieza(tmp / "P")
+    pieza.raiz.mkdir()
+    for n in nombres:
+        (pieza.raiz / n).write_text("ESCENA 1\nhola", encoding="utf-8")
+    ruta, msg = buscar_guion(pieza.raiz)
+    if esperado is None:
+        assert ruta is None and pieza.guion() is None
+        return
+    assert ruta.name == esperado and pieza.guion().name == esperado
+    assert (msg is not None) == aviso
+    if aviso:
+        assert esperado in msg
+    for n in nombres:   # todos los candidatos a guion son de solo lectura
+        if n.lower().endswith((".txt", ".docx", ".pdf", ".md")) and "guion" in n.lower() \
+                .replace("ó", "o"):
+            with pytest.raises(RutaProtegida):
+                ruta_escribible(pieza, pieza.raiz / n)

@@ -171,3 +171,24 @@ def test_ass_renderiza_con_libass(tmp_path):
               "-vf", f"ass=s.ass:fontsdir={fuentes.as_posix()}",
               "-frames:v", "30", "salida.mp4"], cwd=d)
     assert (d / "salida.mp4").stat().st_size > 0
+
+
+def test_ass_sin_mayusculas(tmp_path):
+    from dataclasses import replace
+    g = [[P("Hola", 0.5, 0.9), P("SolPlus", 1.0, 1.4)]]
+    dest = tmp_path / "s.ass"
+    escribir_ass(g, "9x16", replace(_marca(), mayusculas=False), dest)
+    evento = next(l for l in dest.read_text(encoding="utf-8").splitlines()
+                  if l.startswith("Dialogue:"))
+    assert "Hola" in evento and "SolPlus" in evento and "HOLA" not in evento
+
+
+def test_marca_mayusculas(tmp_path):
+    import json
+    from estudio.config import cargar_marca
+    assert Marca().mayusculas is True
+    (tmp_path / "marca.json").write_text(json.dumps({"mayusculas": False}), encoding="utf-8")
+    assert cargar_marca(tmp_path).mayusculas is False
+    (tmp_path / "marca.json").write_text(json.dumps({"mayusculas": "no"}), encoding="utf-8")
+    with pytest.raises(ValueError, match="mayusculas"):
+        cargar_marca(tmp_path)

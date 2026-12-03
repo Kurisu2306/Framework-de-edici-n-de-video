@@ -212,3 +212,30 @@ def test_cargar_defaults_y_guardar_roundtrip(pieza):
     guardar_montaje(pieza, m)
     m2 = cargar_montaje(pieza)
     assert m2 == m
+
+
+@pytest.mark.parametrize("datos,frag", [
+    ({"versiones": {"completa": {"cortes": [], "locucion": {"archivo": "locucion/vo.wav"}}}},
+     "«locucion» debe ser una lista"),
+    ({"versiones": {"completa": {"cortes": [
+        {"clip": "A", "entrada": 0, "salida": 1, "audio": "false"}]}}}, "«audio»"),
+    ({"versiones": {"completa": {"cortes": [
+        {"clip": "A", "entrada": 0, "salida": 1, "audio": 0}]}}}, "true o false"),
+    ({"version": "dos", "versiones": {"completa": {"cortes": []}}}, "«version»"),
+    ({"version": True, "versiones": {"completa": {"cortes": []}}}, "«version»"),
+    ({"version": 1, "versiones": {"completa": {"cortes": [], "musica": "musica/a.mp3"}}},
+     "musica"),
+])
+def test_tipos_invalidos(pieza, datos, frag):
+    (pieza.trabajo / "montaje.json").write_text(json.dumps(datos), encoding="utf-8")
+    with pytest.raises(MontajeInvalido) as e:
+        cargar_montaje(pieza)
+    assert frag in str(e.value)
+
+
+def test_audio_bool_y_version_numerica_valen(pieza):
+    datos = {"version": 2.0, "versiones": {"completa": {"locucion": None, "cortes": [
+        {"clip": "A", "entrada": 0, "salida": 1, "audio": False}]}}}
+    (pieza.trabajo / "montaje.json").write_text(json.dumps(datos), encoding="utf-8")
+    m = cargar_montaje(pieza)
+    assert m.version == 2 and m.versiones["completa"].cortes[0].audio is False

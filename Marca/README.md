@@ -37,6 +37,7 @@ Se puede editar con cualquier editor de texto. Valores:
 | `logo_posicion` | `"arriba_derecha"` | `arriba_derecha`, `arriba_izquierda`, `abajo_derecha` o `abajo_izquierda`. El logo nunca entra en las `zonas_seguras` (arriba la barra de TikTok/Reels, abajo sus botones y textos). |
 | `logo_ancho_relativo` | `0.14` | Ancho del logo como fracción del ancho del vídeo. |
 | `logo_margen_relativo` | `0.04` | Separación del logo respecto al borde. |
+| `mayusculas` | `true` | `true`: subtítulos en MAYÚSCULAS. `false`: se respetan mayúsculas y minúsculas del texto. |
 | `zonas_seguras` | 9x16: abajo 0.25, arriba 0.10 · 4x5: 0.15 / 0.08 · 16x9: 0.10 / 0.06 | Fracción de la altura que se deja libre (la interfaz de TikTok/Reels tapa la parte de abajo). Los subtítulos se colocan por encima de `abajo`. |
 
 Opcional: `"fuente": "fuentes/MiFuente.ttf"` para elegir un archivo concreto de fuente.

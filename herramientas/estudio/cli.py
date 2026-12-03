@@ -20,7 +20,7 @@ from .config import Config, Marca, cargar_config, cargar_marca
 from .exportar import exportar
 from .guion import procesar_guion
 from .inventario import MARCA_APROBADO, Inventario, crear_inventario, estado_pieza
-from .rutas import Pieza, RutaProtegida, ruta_escribible
+from .rutas import Pieza, RutaProtegida, buscar_guion, ruta_escribible
 from .sincronizar import sincronizar
 
 MAX_ITERACIONES = 3
@@ -278,10 +278,14 @@ def cmd_preparar(args, raiz, cfg: Config, marca) -> int:
     if estado == "sin_material":
         raise ErrorCLI(f"No hay vídeos en {pieza.bruto}.")
     if estado == "sin_guion":
-        raise ErrorCLI(f"No hay guion en {pieza.raiz} (guion.txt, .md, .docx o .pdf).")
+        raise ErrorCLI(f"No hay guion en {pieza.raiz} (un archivo que empiece por «guion»: "
+                       f"guion.txt, .md, .docx o .pdf).")
     espacio = normalizar.aviso_espacio(pieza)
     if espacio:
         print(f"Aviso: {espacio}", flush=True)
+    _, aviso_guion = buscar_guion(pieza.raiz)
+    if aviso_guion:
+        print(f"Aviso: {aviso_guion}", flush=True)
     inv = crear_inventario(pieza, cfg)
     inv = sincronizar(normalizar.normalizar(pieza, inv))
     ruta_inv = ruta_escribible(pieza, pieza.trabajo / "inventario.json")

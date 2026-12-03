@@ -127,7 +127,8 @@ son archivos de `Marca/`, diles exactamente cuáles (ver `Marca/README.md`).
 
 - `cortes` se encadenan en orden. `entrada`/`salida` en segundos del clip (tiempo de la
   cámara de referencia, el mismo de `analisis/<clip>.json`).
-- `audio: false` = solo imagen (para cubrir voz en off).
+- `audio: false` = solo imagen (para cubrir voz en off). `audio` es `true` o `false`
+  sin comillas; `locucion` es siempre una lista (`[]` si no hay).
 - `locucion`: `archivo` es `"locucion/<archivo>"` o `"clip:E05_T01"` (voz en off grabada
   dentro de un vídeo); `en` = segundo de la línea de tiempo de la versión donde empieza.
 - `musica` es opcional (`null` si no hay); se repite en bucle y baja sola cuando hay voz.

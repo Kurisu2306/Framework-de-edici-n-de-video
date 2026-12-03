@@ -1,9 +1,46 @@
 """Rutas de una pieza y protección del material original."""
 from __future__ import annotations
 
+import unicodedata
 from pathlib import Path
 
 EXTENSIONES_GUION = ("txt", "md", "docx", "pdf")
+
+
+def _normal(nombre: str) -> str:
+    """Minúsculas y sin tildes: «GUIÓN v2.DOCX» → «guion v2.docx»."""
+    t = unicodedata.normalize("NFD", nombre.lower())
+    return "".join(c for c in t if not unicodedata.combining(c))
+
+
+def es_guion(nombre: str) -> bool:
+    """Archivo cuyo nombre empieza por «guion»/«guión» (sin distinguir mayúsculas ni
+    tildes) con una extensión de guion admitida."""
+    n = _normal(nombre)
+    return n.startswith("guion") and n.rpartition(".")[2] in EXTENSIONES_GUION
+
+
+def buscar_guion(raiz: Path) -> tuple[Path | None, str | None]:
+    """(guion, aviso). Prefiere «guion.<ext>» (txt, md, docx, pdf en ese orden); si no,
+    el primero por orden alfabético de los guion*.* y avisa de cuál se usa."""
+    raiz = Path(raiz)
+    if not raiz.is_dir():
+        return None, None
+    candidatos = sorted((p for p in raiz.iterdir() if p.is_file() and es_guion(p.name)),
+                        key=lambda p: (_normal(p.name), p.name))
+    if not candidatos:
+        return None, None
+    exactos = [p for p in candidatos if _normal(p.stem) == "guion"]
+    if exactos:
+        orden = {ext: i for i, ext in enumerate(EXTENSIONES_GUION)}
+        return min(exactos, key=lambda p: orden[_normal(p.suffix)[1:]]), None
+    elegido = candidatos[0]
+    aviso = None
+    if len(candidatos) > 1:
+        aviso = (f"Hay varios guiones ({', '.join(p.name for p in candidatos)}); se usa "
+                 f"«{elegido.name}». Si no es el bueno, renombra el correcto a guion"
+                 f"{elegido.suffix.lower()}.")
+    return elegido, aviso
 
 
 class RutaProtegida(Exception):
@@ -47,11 +84,7 @@ class Pieza:
         return self.raiz / "notas.txt"
 
     def guion(self) -> Path | None:
-        for ext in EXTENSIONES_GUION:
-            candidato = self.raiz / f"guion.{ext}"
-            if candidato.exists():
-                return candidato
-        return None
+        return buscar_guion(self.raiz)[0]
 
 
 def _dentro(ruta: Path, carpeta: Path) -> bool:
@@ -68,7 +101,6 @@ def ruta_escribible(pieza: Pieza, destino: Path) -> Path:
         if _dentro(destino_r, carpeta.resolve()):
             raise RutaProtegida(
                 f"Ruta protegida (material original, no se modifica): {destino}")
-    for ext in EXTENSIONES_GUION:
-        if destino_r == (raiz / f"guion.{ext}"):
-            raise RutaProtegida(f"El guion es de solo lectura: {destino}")
+    if destino_r.parent == raiz and es_guion(destino_r.name):
+        raise RutaProtegida(f"El guion es de solo lectura: {destino}")
     return destino_r

@@ -12,6 +12,7 @@
   "logo_posicion": "arriba_derecha",
   "logo_ancho_relativo": 0.14,
   "logo_margen_relativo": 0.04,
+  "mayusculas": true,
   "zonas_seguras": {
     "9x16": {
       "abajo": 0.25,

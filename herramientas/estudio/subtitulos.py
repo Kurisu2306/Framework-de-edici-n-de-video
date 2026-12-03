@@ -107,8 +107,10 @@ def color_ass(color: str) -> str:
     return f"&H00{b}{g}{r}"
 
 
-def _escapar(texto: str) -> str:
-    t = " ".join(texto.split()).upper()
+def _escapar(texto: str, mayusculas: bool = True) -> str:
+    t = " ".join(texto.split())
+    if mayusculas:
+        t = t.upper()
     return t.replace("\\", "\\\\").replace("{", "\\{").replace("}", "\\}")
 
 
@@ -154,7 +156,7 @@ def escribir_ass(grupos: list[list[Palabra]], formato: str, marca: Marca, destin
             fin = max(fin, p.inicio)
             partes = []
             for j, w in enumerate(grupo):
-                txt = _escapar(w.texto)
+                txt = _escapar(w.texto, marca.mayusculas)
                 partes.append(f"{{\\c{c_res}&}}{txt}{{\\c{c_texto}&}}" if j == i else txt)
             lineas.append(f"Dialogue: 0,{_t_ass(p.inicio)},{_t_ass(fin)},Estudio,,0,0,0,,"
                           f"{{\\an2}}{' '.join(partes)}")

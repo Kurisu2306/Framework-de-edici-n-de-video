@@ -72,6 +72,13 @@ def _num(v, donde: str, campo: str) -> float:
     return float(v)
 
 
+def _bool(v, donde: str, campo: str) -> bool:
+    if not isinstance(v, bool):
+        raise MontajeInvalido(f"{donde}: «{campo}» debe ser true o false (sin comillas), "
+                              f"no {v!r}.")
+    return v
+
+
 def _montaje_desde_dict(d) -> Montaje:
     if not isinstance(d, dict) or not isinstance(d.get("versiones"), dict) or not d["versiones"]:
         raise MontajeInvalido('montaje.json debe tener un objeto "versiones" con al menos una versión.')
@@ -88,9 +95,16 @@ def _montaje_desde_dict(d) -> Montaje:
                 raise MontajeInvalido(f'{donde}: faltan "entrada" y/o "salida".')
             cortes.append(Corte(c["clip"], _num(c["entrada"], donde, "entrada"),
                                 _num(c["salida"], donde, "salida"),
-                                bool(c.get("audio", True)), str(c.get("motivo", ""))))
+                                _bool(c.get("audio", True), donde, "audio"),
+                                str(c.get("motivo", ""))))
+        tramos = v.get("locucion")
+        if tramos is None:
+            tramos = []
+        if not isinstance(tramos, list):
+            raise MontajeInvalido(f'Versión "{nombre}": «locucion» debe ser una lista '
+                                  f'de tramos ([...]), aunque solo haya uno.')
         locucion = []
-        for i, t in enumerate(v.get("locucion") or [], 1):
+        for i, t in enumerate(tramos, 1):
             donde = f'Versión "{nombre}", locución {i}'
             if not isinstance(t, dict) or not isinstance(t.get("archivo"), str):
                 raise MontajeInvalido(f'{donde}: falta "archivo".')
@@ -108,7 +122,10 @@ def _montaje_desde_dict(d) -> Montaje:
                 raise MontajeInvalido(f'{donde}: falta "archivo".')
             musica = Musica(mus["archivo"], _num(mus.get("volumen_db", -20), donde, "volumen_db"))
         versiones[nombre] = VersionMontaje(cortes, locucion, musica)
-    return Montaje(versiones=versiones, version=int(d.get("version", 1)))
+    version = d.get("version", 1)
+    if isinstance(version, bool) or not isinstance(version, (int, float)):
+        raise MontajeInvalido(f"montaje.json: «version» debe ser un número (es {version!r}).")
+    return Montaje(versiones=versiones, version=int(version))
 
 
 def ruta_montaje(pieza: Pieza) -> Path:

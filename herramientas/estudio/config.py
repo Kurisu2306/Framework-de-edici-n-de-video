@@ -75,6 +75,7 @@ class Marca:
     logo_posicion: str = "arriba_derecha"
     logo_ancho_relativo: float = 0.14
     logo_margen_relativo: float = 0.04
+    mayusculas: bool = True
     zonas_seguras: dict[str, dict] = field(
         default_factory=lambda: copy.deepcopy(ZONAS_SEGURAS))
 
@@ -113,6 +114,11 @@ def cargar_marca(dir_marca: Path) -> Marca:
     for clave in ("tamano_relativo", "logo_ancho_relativo", "logo_margen_relativo"):
         if clave in d:
             setattr(m, clave, float(d[clave]))
+    if "mayusculas" in d:
+        if not isinstance(d["mayusculas"], bool):
+            raise ValueError(f"marca.json: «mayusculas» debe ser true o false "
+                             f"(sin comillas), no {d['mayusculas']!r}.")
+        m.mayusculas = d["mayusculas"]
     for fmt, zonas in (d.get("zonas_seguras") or {}).items():
         m.zonas_seguras.setdefault(fmt, {}).update(zonas)
     return m
