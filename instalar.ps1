@@ -53,6 +53,22 @@ function Recargar-Path {
     $env:Path = "$maquina;$usuario"
 }
 
+function Intentar([string]$programa, [string[]]$argumentos) {
+    # Como Funciona, pero mostrando la salida (descargas largas con barra de progreso).
+    $anterior = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    try {
+        & $programa @argumentos
+        return ($LASTEXITCODE -eq 0)
+    }
+    catch {
+        return $false
+    }
+    finally {
+        $ErrorActionPreference = $anterior
+    }
+}
+
 # Códigos de winget que no son un error: "ya instalado" y "no hay actualización aplicable".
 $WingetYaInstalado = @(-1978335189, -1978335135)
 
@@ -152,8 +168,8 @@ try {
     if (Get-Command nvidia-smi -ErrorAction SilentlyContinue) {
         Write-Host "    Se ha detectado una GPU NVIDIA: se prueba para transcribir más rápido."
         $gpuOk = $false
-        Write-Host "    Instalando las librerías CUDA (más de 1 GB; puede tardar varios minutos sin mostrar nada)..."
-        if (-not (Funciona $python @("-m", "pip", "install", "nvidia-cublas-cu12", "nvidia-cudnn-cu12"))) {
+        Write-Host "    Instalando las librerías CUDA (más de 1 GB; puede tardar varios minutos)..."
+        if (-not (Intentar $python @("-m", "pip", "install", "nvidia-cublas-cu12", "nvidia-cudnn-cu12"))) {
             Aviso "No se pudieron instalar las librerías CUDA; se usará el procesador (CPU)."
         }
         else {
@@ -174,9 +190,10 @@ list(segmentos)
 print("GPU OK")
 '@
             [IO.File]::WriteAllText($prueba, $codigoPrueba, (New-Object System.Text.UTF8Encoding($false)))
-            if (Funciona $python @($prueba, "small")) {
-                Write-Host "    La GPU funciona. Descargando el modelo Whisper medium (más preciso)..."
-                if (Funciona $python @("-c", "from faster_whisper.utils import download_model; download_model('medium')")) {
+            Write-Host "    Probando la GPU (descarga el modelo small, unos 0,5 GB)..."
+            if (Intentar $python @($prueba, "small")) {
+                Write-Host "    La GPU funciona. Descargando el modelo Whisper medium (más preciso, 1,5 GB)..."
+                if (Intentar $python @("-c", "from faster_whisper.utils import download_model; download_model('medium')")) {
                     $gpuOk = $true
                 }
                 else {
